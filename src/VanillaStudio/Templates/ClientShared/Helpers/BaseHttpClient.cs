@@ -220,11 +220,23 @@ public class HttpCookieClient : BaseHttpClient
         _httpClient = client;
     }
 
+    // Same contract as HttpTokenClient: a 401 surfaces as UnauthorizedAccessException so the
+    // caller-side handling is identical for both clients. WebPortal answers /api requests
+    // with 401 (not a 302 to the login page) precisely so this branch is reachable.
+    private static void EnsureAuthorized(HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            throw new UnauthorizedAccessException("Please login to continue");
+        }
+    }
+
     public async Task<T> GetFromJsonAsync<T>(string requestUri)
     {
         _ = _httpClient ?? throw new ArgumentNullException($"{nameof(_httpClient)} is null in {GetType().Name}");
 
         var response = await _httpClient.GetAsync(requestUri);
+        EnsureAuthorized(response);
         var responseString = await response.Content.ReadAsStringAsync();
 
         if (response.IsSuccessStatusCode)
@@ -241,6 +253,7 @@ public class HttpCookieClient : BaseHttpClient
         _ = _httpClient ?? throw new ArgumentNullException($"{nameof(_httpClient)} is null in {GetType().Name}");
 
         var response = await _httpClient.PostAsJsonAsync(requestUri, formBusinessObject);
+        EnsureAuthorized(response);
         var responseString = await response.Content.ReadAsStringAsync();
 
         if (response.IsSuccessStatusCode)
@@ -276,6 +289,7 @@ public class HttpCookieClient : BaseHttpClient
         _ = _httpClient ?? throw new ArgumentNullException($"{nameof(_httpClient)} is null in {GetType().Name}");
 
         var response = await _httpClient.PutAsJsonAsync(requestUri, formBusinessObject);
+        EnsureAuthorized(response);
         var responseString = await response.Content.ReadAsStringAsync();
 
         if (response.IsSuccessStatusCode)
@@ -311,6 +325,7 @@ public class HttpCookieClient : BaseHttpClient
         _ = _httpClient ?? throw new ArgumentNullException($"{nameof(_httpClient)} is null in {GetType().Name}");
 
         var response = await _httpClient.DeleteAsync(requestUri);
+        EnsureAuthorized(response);
         var responseString = await response.Content.ReadAsStringAsync();
 
         if (response.IsSuccessStatusCode)
