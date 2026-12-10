@@ -63,7 +63,7 @@ SliceFactory generates end-to-end feature slices—Listing and Form—each conta
 | Notification Services | ✅ **Complete** | ToastService + ToastContainer generated in Framework project; ShowSuccess/ShowError/ShowWarning/ShowInfo API |
 | **Advanced Features** |
 | Two-Factor Authentication | ✅ **Complete** | Web only — TOTP with QR and recovery codes |
-| Social sign-in (Google, Microsoft, Apple) | ✅ **Implemented** | Optional wizard toggles; web and MAUI (Android; iOS unverified). Buttons appear only when provider keys are configured. Windows MAUI has no social sign-in. See "Verification status". |
+| Social sign-in (Google, Microsoft, Apple) | ✅ **Implemented** | Optional wizard toggles; web and MAUI (Android; iOS unverified). On web, provider buttons appear only for providers whose keys are configured. On MAUI, buttons follow the wizard selection and show a not-configured message if the server lacks keys. Windows MAUI has no social sign-in. See "Verification status". |
 | Push Notifications | 📅 **TBD** | Mobile and web push support |
 | Offline Data Access | 📅 **TBD** | Local storage and sync |
 | Real-time Chat | 📅 **TBD** | SignalR chat implementation |
@@ -78,7 +78,7 @@ Targets: .NET 10 (LTS, default) and .NET 11 (STS). .NET 9 is not supported.
 | Area | Build-verified | Runtime-verified | Device-verified |
 |------|----------------|------------------|-----------------|
 | Web + API, Bootstrap / Tailwind / Fluent UI (Net10, Net11) | Yes (automated tests) | Email/password flow: register, confirm, sign in, call protected endpoint, refresh, sign out. SQLite on Net10 and Net11; SQL Server (LocalDB, Net11) when the env var is set | n/a |
-| Auth-off generation | Yes | No | n/a |
+| Auth-off generation | Yes (`GeneratedProjectSmokeTests.Generated_project_without_identity_builds`, Net11 x Bootstrap/Tailwind/Fluent UI) | Starts and serves: WebPortal /health and /, WebAPI /health (`RuntimeIdentityFlowTests.Auth_off_app_starts_and_serves_home`) | n/a |
 | Secure-by-default controllers (`[Authorize]`, per-slice `Public` option) | Yes | Yes (anonymous request gets 401) | n/a |
 | Social sign-in on web and mobile endpoints (Google, Microsoft, Apple) | Yes | Only with a fake external provider in tests (linking policy, mobile code + PKCE exchange); not against the real providers | Not run (no credentials) |
 | MAUI Hybrid / Native social sign-in clients | Android and Windows targets on Net11 (Maui category) | Unit-level client tests only | Android not run (no emulator on the dev machine); iOS not run (no Mac) |
