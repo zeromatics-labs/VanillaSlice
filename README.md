@@ -53,27 +53,53 @@ SliceFactory generates end-to-end feature slices—Listing and Form—each conta
 | **UI Frameworks** |
 | Bootstrap 5 | ✅ **Complete** | Default implementation |
 | Microsoft Fluent UI | ✅ **Complete**  | Blazor integration underway |
-| MudBlazor | 🔄 **In Progress** | Material Design components |
-| Radzen Components | 🔄 **In Progress** | Rich UI component library |
+| MudBlazor | 🔄 **In Progress** | Generated web project does not currently build (known issue) |
+| Radzen Components | 🔄 **In Progress** | Generated web project does not currently build (known issue) |
 | Tailwind CSS | ✅ **Complete**  | Utility-first CSS integration |
 | **Services & Features** |
-| Authentication | ✅ **Complete** | ASP.NET Core Identity — register, confirm, sign in, refresh, sign out. Web build verified by automated smoke test (Bootstrap + Tailwind). MAUI Hybrid/Native implemented; device verification pending. |
+| Authentication | ✅ **Complete** | ASP.NET Core Identity — register, confirm, sign in, refresh, sign out. See "Verification status" below for exactly what is build-, runtime- and device-verified. |
 | Database Integration | ✅ **Complete** | EF Core with multiple providers |
 | Dialog Services | ✅ **Complete** | DialogService + DialogContainer generated in Framework project |
 | Notification Services | ✅ **Complete** | ToastService + ToastContainer generated in Framework project; ShowSuccess/ShowError/ShowWarning/ShowInfo API |
 | **Advanced Features** |
 | Two-Factor Authentication | ✅ **Complete** | Web only — TOTP with QR and recovery codes |
-| External Logins | 🔄 **In Progress** | Web scaffold present; provider credentials not yet wizard-configurable |
+| Social sign-in (Google, Microsoft, Apple) | ✅ **Implemented** | Optional wizard toggles; web and MAUI (Android; iOS unverified). Buttons appear only when provider keys are configured. Windows MAUI has no social sign-in. See "Verification status". |
 | Push Notifications | 📅 **TBD** | Mobile and web push support |
 | Offline Data Access | 📅 **TBD** | Local storage and sync |
 | Real-time Chat | 📅 **TBD** | SignalR chat implementation |
 | File Upload/Management | 📅 **TBD** | Blob storage integration |
 | Reporting Services | 📅 **TBD** | PDF and Excel generation |
 
+
+## Verification status
+
+Targets: .NET 10 (LTS, default) and .NET 11 (STS). .NET 9 is not supported.
+
+| Area | Build-verified | Runtime-verified | Device-verified |
+|------|----------------|------------------|-----------------|
+| Web + API, Bootstrap / Tailwind / Fluent UI (Net10, Net11) | Yes (automated tests) | Email/password flow: register, confirm, sign in, call protected endpoint, refresh, sign out. SQLite on Net10 and Net11; SQL Server (LocalDB, Net11) when the env var is set | n/a |
+| Auth-off generation | Yes | No | n/a |
+| Secure-by-default controllers (`[Authorize]`, per-slice `Public` option) | Yes | Yes (anonymous request gets 401) | n/a |
+| Social sign-in on web and mobile endpoints (Google, Microsoft, Apple) | Yes | Only with a fake external provider in tests (linking policy, mobile code + PKCE exchange); not against the real providers | Not run (no credentials) |
+| MAUI Hybrid / Native social sign-in clients | Android and Windows targets on Net11 (Maui category) | Unit-level client tests only | Android not run (no emulator on the dev machine); iOS not run (no Mac) |
+| Account page styling (Bootstrap, Tailwind, Fluent UI) | Yes | Screenshots reviewed | n/a |
+
+Device-check details: `docs/superpowers/verification/2026-12-identity-a2-device-check.md`.
+
+### Known limitations and follow-ups
+- MudBlazor and Radzen generated web projects do not build (pre-existing). They are not covered by the build tests.
+- ServerOnly and StaticSSR render modes do not build (pre-existing).
+- Windows MAUI has no social sign-in (WebAuthenticator is unsupported for unpackaged apps); email/password works.
+- iOS and Mac Catalyst are not built or device-checked (no Mac).
+- Android: if the user backs out of the Custom Tab, MAUI's WebAuthenticator may leave the attempt pending until the next sign-in call.
+- The single-use mobile sign-in code store is per process; multi-instance deployments need a distributed cache with atomic get-and-delete (e.g. Redis GETDEL).
+- Aspire SDK version pins are not exercised by any build test.
+- Not yet built: native Apple sheet, mobile 2FA, Windows social sign-in via loopback. The WebAPI template has no appsettings.json or UserSecretsId, so run `dotnet user-secrets init` before setting provider keys.
+
 ## Quick Start
 
 ### Prerequisites
-- .NET 9.0 SDK or .NET 10.0 SDK (select your target version in the wizard)
+- .NET 10 SDK or .NET 11 SDK (select your target version in the wizard; .NET 10 is the default)
 - Visual Studio 2022 (17.12+) or VS Code with C# Dev Kit
 - SQL Server (optional — SQLite available for development)
 

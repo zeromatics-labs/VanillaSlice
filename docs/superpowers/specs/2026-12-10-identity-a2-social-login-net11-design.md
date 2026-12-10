@@ -1,7 +1,7 @@
 # VanillaSlice: Identity A.2 (Social Login, Runtime Verification, Per-Framework Styling) and .NET 11
 
 **Date:** 2026-12-10
-**Status:** Draft, pending owner approval (revised after builder check, 2026-12-10)
+**Status:** Implemented (2026-12-10) on feat/identity-a2-net11
 **Builds on:** `2026-08-20-identity-end-to-end-design.md` (Phase A, merged to `main` 2026-12-10 at `48e56f0`, 130/130 tests passing)
 **Decision authority:** The owner delegated technical decisions on VanillaSlice to the lead (2026-12-10). Decisions below are the lead's unless marked *owner*.
 
@@ -242,3 +242,53 @@ When auth is off, neither attribute is emitted.
 ## 11. Module-manifest notes (Phase B feed)
 
 As in Phase A §9, record every file added, every DI registration and its ordering, every pipeline insertion, every wizard option and what it gates, and per-platform manifest edits (Android activity, `Info.plist`, `appxmanifest`). Social providers are the first **optional sub-features of a module**, and that shape matters for the manifest design.
+
+---
+
+## 12. Refinements during implementation
+
+Where this section differs from the sections above, this section supersedes them. The original text is left as written.
+
+### Versions and generation
+- .NET 9 rejection lives in `GenerateProjectAsync`, not `ProjectValidationService` (which validates output files, not requests).
+- Version profiles pin the latest stable per TFM. Net10: ASP.NET Core/EF 10.0.16, MAUI 10.0.130, CommunityToolkit.Maui 16.0.0, Aspire SDK 13.6.5, Resilience/ServiceDiscovery 10.11.1, Npgsql 10.0.4, OpenTelemetry 1.21.0, Apple auth 10.1.0. Net11: 11.0.1, MAUI 11.0.20, CommunityToolkit.Maui 17.0.0, Aspire 17.0.1, 11.1.0, Npgsql 11.0.0, OpenTelemetry 1.21.0, Apple 11.0.0. The unused `Microsoft.Maui.Controls.Compatibility` reference was removed (no 11.x on nuget). No build test exercises the Aspire SDK pins.
+- The shipped SQL Server migration is generated only for SqlServer + auth + sample data (`UseShippedMigrations`); otherwise `EnsureCreated`. It was regenerated on Net10 (ProductVersion 10.0.16).
+- With auth off, `EmailProvider` resolves to "None" and email senders are omitted.
+
+### Secure by default and SliceFactory
+- WebPortal API detection for 401/403 uses the `/api` path prefix only (no Accept-header heuristic).
+- `HttpCookieClient` throws `UnauthorizedAccessException` on 401 (as `HttpTokenClient` does) instead of navigating. FormBase/ListingBase catch it and navigate to `Account/Login?ReturnUrl=...` via `NavigationManager.NavigateToLogin()`. The old `/identity/account/login` route never existed and is gone.
+- SliceFactory bakes the project's auth setting in at generation; no persisted flag. Only `IsPublic` is per slice (manifest field `public`, CLI `--public`, UI checkbox shown only when auth is on).
+- The listing sample route is `/api/ProductListing/GetPaginatedItems` (ASP.NET Core trims the `Async` suffix). Dev emails are written under the build output (`bin/.../sent-emails`).
+
+### Social linking policy additions
+- R10 reclaim: a verified external email matching an unconfirmed local account strips that account's password, other logins and 2FA/authenticator/recovery codes, clears lockout, confirms the email and rotates the security stamp, then links (pre-account-hijacking defence).
+- R11: web sign-in after linking uses `ExternalLoginSignInAsync(bypassTwoFactor: false)`, so lockout, confirmation and 2FA still apply.
+- R13/R13a: a verified email matching a confirmed account with 2FA enabled or currently locked out returns Conflict (the owner links from Manage); unconfirmed accounts go to reclaim.
+- Concurrent first sign-in: a lost DB race joins the winner's link or fails with `ExternalLinkException`, never a 500.
+- Google maps `email_verified` (handler uses OIDC v3 userinfo). Apple passes ID-token claims through, uses `UsePrivateKey`, and its handler Trace logging is filtered.
+
+### Mobile endpoints and tests
+- The exchange body is camelCase `{ code, codeVerifier }`.
+- R12: no code is issued for users with 2FA enabled or currently locked out; the redirect carries `?error=sign_in_not_allowed` (re-checked at exchange). `ExternalLinkException` gives `?error=sign_in_failed`; Conflict gives `?error=account_exists`.
+- R14: provider remote failure (user declines) redirects WebAPI to `{scheme}://auth?error=sign_in_failed` and WebPortal to `ExternalLogin?RemoteError=...`.
+- Redirects use `Response.Redirect` so the framework never logs the one-time code (verified at Trace).
+- The fake provider for tests is an `IHostingStartup` injected by the test, not `appsettings.Testing.json`; no test code ships in generated output.
+- The single-use code store is per process. Multi-instance deployments need a distributed cache with atomic get-and-delete (e.g. Redis GETDEL).
+
+### MAUI
+- MAUI uses an `ApiEndpoints` constant, not `appsettings`. The "not configured" pre-check is a GET with redirects disabled (MapGet has no HEAD).
+- Client messages (R15): cancel shows nothing; account_exists shows conflict copy; sign_in_not_allowed shows "This account can't use social sign-in in the app. Sign in with your email and password."; other errors show "Sign-in didn't complete. Please try again."; a 400 pre-check shows "This sign-in option isn't configured on the server."
+- A generated README section covers emulator setup, `dotnet user-secrets init` in WebAPI (no UserSecretsId), keys per host, and Apple needing https locally.
+
+### Styling
+- Tailwind's `account.css` is `@import`ed from `Styles/app.css` (not content globs). MudBlazor and Radzen get a neutral fallback.
+- The FluentUI generated web project had a pre-existing build break (ProductListing); fixed. FluentUI is now in all build theories.
+
+### Known limitations and follow-ups
+- MudBlazor and Radzen generated web projects do not build (pre-existing: MudChip/MudNumericField type inference; missing `AddRadzenComponents` in WebPortal.Client). They are not in the build theories.
+- ServerOnly / StaticSSR render modes do not build (pre-existing; WebPortal.Client is referenced unconditionally).
+- Windows MAUI has no social sign-in (WebAuthenticator unsupported, apps unpackaged); email/password works.
+- iOS / Mac Catalyst are not built or device-checked (no Mac).
+- Android: if the user backs out of the Custom Tab, MAUI's WebAuthenticator may leave the attempt pending until the next sign-in call.
+- Follow-ups: native Apple sheet; mobile 2FA; Windows social sign-in via loopback; multi-instance code store; the WebAPI template has no appsettings.json / UserSecretsId.
