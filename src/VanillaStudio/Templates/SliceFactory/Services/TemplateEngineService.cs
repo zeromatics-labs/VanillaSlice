@@ -165,7 +165,8 @@ public class TemplateEngineService
         string? uiFramework = null,
         string? selectListModelType = null,
         string? selectListDataType = null,
-        string? componentPrefixPlural = null)
+        string? componentPrefixPlural = null,
+        bool isPublic = false)
     {
         var pluralizedPrefix = componentPrefixPlural
             ?? _pluralizationService.Pluralize(componentPrefix);
@@ -178,7 +179,8 @@ public class TemplateEngineService
             ["componentPrefixPlural"] = pluralizedPrefix.ToLowerInvariant(),
             ["moduleNamespace"] = moduleNamespace,
             ["projectNamespace"] = projectNamespace,
-            ["primaryKeyType"] = primaryKeyType
+            ["primaryKeyType"] = primaryKeyType,
+            ["authorizeAttribute"] = isPublic ? "[AllowAnonymous]" : "[Authorize]"
         };
 
         if (!string.IsNullOrEmpty(uiFramework))

@@ -215,26 +215,26 @@ public class FeatureManagementService
                 await AddPreviews("Listing",
                     Path.Combine(baseFeaturePath, $"{listing.Prefix}Listing"),
                     _templateEngine.CreateParameterDictionary(listing.Prefix, moduleNamespace,
-                        projectNamespace, primaryKeyType, componentPrefixPlural: listing.Name));
+                        projectNamespace, primaryKeyType, componentPrefixPlural: listing.Name, isPublic: listing.IsPublic));
 
             if (form is not null)
                 await AddPreviews("Form",
                     Path.Combine(baseFeaturePath, $"{form.Prefix}Form"),
                     _templateEngine.CreateParameterDictionary(form.Prefix, moduleNamespace,
-                        projectNamespace, primaryKeyType));
+                        projectNamespace, primaryKeyType, isPublic: form.IsPublic));
 
             if (action is not null)
                 await AddPreviews("Action",
                     Path.Combine(baseFeaturePath, $"{action.Prefix}Action"),
                     _templateEngine.CreateParameterDictionary(action.Prefix, moduleNamespace,
-                        projectNamespace, primaryKeyType));
+                        projectNamespace, primaryKeyType, isPublic: action.IsPublic));
 
             if (selectList is not null)
                 await AddPreviews("SelectList",
                     Path.Combine(baseFeaturePath, $"{selectList.Prefix}SelectList"),
                     _templateEngine.CreateParameterDictionary(selectList.Prefix, moduleNamespace,
                         projectNamespace, primaryKeyType, selectListModelType: selectList.ModelType,
-                        selectListDataType: selectList.DataType));
+                        selectListDataType: selectList.DataType, isPublic: selectList.IsPublic));
         }
 
         return previews;
@@ -329,7 +329,8 @@ public class FeatureManagementService
                 var p = _templateEngine.CreateParameterDictionary(
                     listing.Prefix, feature.ModuleNamespace, feature.ProjectNamespace,
                     feature.PrimaryKeyType, feature.UIFramework,
-                    componentPrefixPlural: listing.Name);  // listing name IS the plural
+                    componentPrefixPlural: listing.Name,  // listing name IS the plural
+                    isPublic: listing.IsPublic);
                 var path = Path.Combine(baseFeaturePath, $"{listing.Prefix}Listing");
                 await GenerateSliceFilesAsync(feature, templateDir, "Listing", path, p);
             }
@@ -338,7 +339,7 @@ public class FeatureManagementService
             {
                 var p = _templateEngine.CreateParameterDictionary(
                     form.Prefix, feature.ModuleNamespace, feature.ProjectNamespace,
-                    feature.PrimaryKeyType, feature.UIFramework);
+                    feature.PrimaryKeyType, feature.UIFramework, isPublic: form.IsPublic);
                 var path = Path.Combine(baseFeaturePath, $"{form.Prefix}Form");
                 await GenerateSliceFilesAsync(feature, templateDir, "Form", path, p);
             }
@@ -347,7 +348,7 @@ public class FeatureManagementService
             {
                 var p = _templateEngine.CreateParameterDictionary(
                     action.Prefix, feature.ModuleNamespace, feature.ProjectNamespace,
-                    feature.PrimaryKeyType, feature.UIFramework);
+                    feature.PrimaryKeyType, feature.UIFramework, isPublic: action.IsPublic);
                 var path = Path.Combine(baseFeaturePath, $"{action.Prefix}Action");
                 await GenerateSliceFilesAsync(feature, templateDir, "Action", path, p);
             }
@@ -357,7 +358,7 @@ public class FeatureManagementService
                 var p = _templateEngine.CreateParameterDictionary(
                     selectList.Prefix, feature.ModuleNamespace, feature.ProjectNamespace,
                     feature.PrimaryKeyType, feature.UIFramework,
-                    selectList.ModelType, selectList.DataType);
+                    selectList.ModelType, selectList.DataType, isPublic: selectList.IsPublic);
                 var path = Path.Combine(baseFeaturePath, $"{selectList.Prefix}SelectList");
                 await GenerateSliceFilesAsync(feature, templateDir, "SelectList", path, p);
             }

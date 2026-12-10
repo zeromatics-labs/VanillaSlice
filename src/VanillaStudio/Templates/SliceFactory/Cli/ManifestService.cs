@@ -208,20 +208,20 @@ public class ManifestService
     public static SliceDefinition FromCliOptions(CliOptions options)
     {
         SliceDescriptor? listing = options.ListingName is { } ln
-            ? new SliceDescriptor(ln, NameDerivationService.DerivePrefix(ln))
+            ? new SliceDescriptor(ln, NameDerivationService.DerivePrefix(ln)) { IsPublic = options.IsPublic }
             : null;
 
         SliceDescriptor? form = options.FormName is { } fn
-            ? new SliceDescriptor(fn, NameDerivationService.DerivePrefix(fn))
+            ? new SliceDescriptor(fn, NameDerivationService.DerivePrefix(fn)) { IsPublic = options.IsPublic }
             : null;
 
         SliceDescriptor? action = options.ActionName is { } an
-            ? new SliceDescriptor(an, NameDerivationService.DerivePrefix(an))
+            ? new SliceDescriptor(an, NameDerivationService.DerivePrefix(an)) { IsPublic = options.IsPublic }
             : null;
 
         SelectListDescriptor? selectList = options.SelectListName is { } sln
             ? new SelectListDescriptor(sln, NameDerivationService.DerivePrefix(sln),
-                options.SelectListModelType, options.SelectListDataType)
+                options.SelectListModelType, options.SelectListDataType) { IsPublic = options.IsPublic }
             : null;
 
         return new SliceDefinition

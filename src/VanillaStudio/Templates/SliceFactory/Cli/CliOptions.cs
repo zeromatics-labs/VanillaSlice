@@ -20,6 +20,9 @@ public class CliOptions
     public string PrimaryKeyType { get; set; } = "Guid";
     public bool Preview { get; set; } = false;
 
+    // Marks every slice named in the same command as public ([AllowAnonymous])
+    public bool IsPublic { get; set; } = false;
+
     // Regenerate command options
     public string? SliceId { get; set; }
 
@@ -70,6 +73,8 @@ public class CliOptions
                     options.DirectoryName = GetNextArg(args, ref i); break;
                 case "--pk": case "--primary-key":
                     options.PrimaryKeyType = GetNextArg(args, ref i) ?? "Guid"; break;
+                case "--public":
+                    options.IsPublic = true; break;
                 case "--preview":
                     options.Preview = true; break;
                 case "--id":
@@ -141,6 +146,7 @@ public class CliOptions
             --pk <type>             Primary key type: Guid, string, int, long (default: Guid)
             --select-model <type>   SelectList model type: SelectOption, Custom
             --select-type <type>    SelectList data type (default: string)
+            --public                Make the slices in this command public (no sign-in required)
             --preview               Preview files without generating
 
         REGENERATE OPTIONS:

@@ -102,4 +102,58 @@ public class SecureByDefaultTests
             Assert.False(text.Contains("identity/account/login", StringComparison.OrdinalIgnoreCase), f);
         }
     }
+
+    private static Task<List<GeneratedFile>> SliceFactory(bool auth) =>
+        new SliceFactoryProjectGenerator(Engine(), NullLogger<SliceFactoryProjectGenerator>.Instance)
+            .GenerateSliceFactoryProjectAsync(Config(auth));
+
+    private static IEnumerable<GeneratedFile> SliceFactoryControllers(List<GeneratedFile> files) =>
+        files.Where(f => f.RelativePath.Contains("/Templates/Controllers/", StringComparison.OrdinalIgnoreCase));
+
+    [Fact]
+    public async Task SliceFactory_controllers_carry_authorize_placeholder_when_auth_on()
+    {
+        var controllers = SliceFactoryControllers(await SliceFactory(true)).ToList();
+        Assert.Equal(6, controllers.Count);
+        foreach (var f in controllers)
+        {
+            Assert.Contains("__authorizeAttribute__", f.Content);
+            Assert.Contains("using Microsoft.AspNetCore.Authorization;", f.Content);
+            Assert.DoesNotContain("{{", f.Content.Replace("{{RootNamespace}}", ""));
+        }
+    }
+
+    [Fact]
+    public async Task SliceFactory_controllers_have_no_placeholder_when_auth_off()
+    {
+        var controllers = SliceFactoryControllers(await SliceFactory(false)).ToList();
+        Assert.Equal(6, controllers.Count);
+        foreach (var f in controllers)
+        {
+            Assert.DoesNotContain("__authorizeAttribute__", f.Content);
+            Assert.DoesNotContain("Microsoft.AspNetCore.Authorization", f.Content);
+        }
+    }
+
+    [Fact]
+    public async Task SliceFactory_cli_parses_public_flag()
+    {
+        var files = await SliceFactory(true);
+        Assert.Contains("\"--public\"", TemplateTestFixture.FileContent(files, "Cli/CliOptions.cs"));
+        Assert.Contains("IsPublic", TemplateTestFixture.FileContent(files, "Cli/SliceManifest.cs"));
+    }
+
+    [Fact]
+    public async Task SliceFactory_ui_shows_public_checkbox_when_auth_on()
+    {
+        var c = TemplateTestFixture.FileContent(await SliceFactory(true), "Pages/Index.razor");
+        Assert.Contains("Public (no sign-in required)", c);
+    }
+
+    [Fact]
+    public async Task SliceFactory_ui_hides_public_checkbox_when_auth_off()
+    {
+        var c = TemplateTestFixture.FileContent(await SliceFactory(false), "Pages/Index.razor");
+        Assert.DoesNotContain("Public (no sign-in required)", c);
+    }
 }

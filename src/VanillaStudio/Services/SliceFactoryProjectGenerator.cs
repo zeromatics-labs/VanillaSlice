@@ -29,6 +29,8 @@ namespace ZKnow.VanillaStudio.Services
                     ["UIFramework"] = config.UIFramework.ToString()
                 };
 
+                foreach (var kv in TemplateParameters.Shared(config)) parameters[kv.Key] = kv.Value;
+
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "SliceFactory",
                     parameters,

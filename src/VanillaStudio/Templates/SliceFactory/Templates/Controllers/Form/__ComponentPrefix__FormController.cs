@@ -1,8 +1,10 @@
+{{#if (eq IncludeAuthentication "True")}}using Microsoft.AspNetCore.Authorization;{{/if}}
 using Microsoft.AspNetCore.Mvc;
 using {{RootNamespace}}.ServiceContracts.Features.__moduleNamespace__;
 
 namespace {{RootNamespace}}.WebAPI.Controllers;
 
+{{#if (eq IncludeAuthentication "True")}}__authorizeAttribute__{{/if}}
 [ApiController]
 [Route("api/[controller]")]
 public class __ComponentPrefix__FormController : ControllerBase, I__ComponentPrefix__FormDataService

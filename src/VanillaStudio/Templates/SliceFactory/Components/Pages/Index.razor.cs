@@ -152,20 +152,20 @@ public partial class Index
 
             // Build SliceDescriptors from FormViewModel
             var listing = M.EnableListing && !string.IsNullOrWhiteSpace(M.ListingName)
-                ? new SliceDescriptor(M.ListingName!, NameDerivationService.DerivePrefix(M.ListingName!))
+                ? new SliceDescriptor(M.ListingName!, NameDerivationService.DerivePrefix(M.ListingName!)) { IsPublic = M.ListingPublic }
                 : null;
 
             var form = M.EnableForm && !string.IsNullOrWhiteSpace(M.FormName)
-                ? new SliceDescriptor(M.FormName!, NameDerivationService.DerivePrefix(M.FormName!))
+                ? new SliceDescriptor(M.FormName!, NameDerivationService.DerivePrefix(M.FormName!)) { IsPublic = M.FormPublic }
                 : null;
 
             var action = M.EnableAction && !string.IsNullOrWhiteSpace(M.ActionName)
-                ? new SliceDescriptor(M.ActionName!, NameDerivationService.DerivePrefix(M.ActionName!))
+                ? new SliceDescriptor(M.ActionName!, NameDerivationService.DerivePrefix(M.ActionName!)) { IsPublic = M.ActionPublic }
                 : null;
 
             var selectList = M.EnableSelectList && !string.IsNullOrWhiteSpace(M.SelectListName)
                 ? new SelectListDescriptor(M.SelectListName!, NameDerivationService.DerivePrefix(M.SelectListName!),
-                    M.SelectListModelType, M.SelectListDataType)
+                    M.SelectListModelType, M.SelectListDataType) { IsPublic = M.SelectListPublic }
                 : null;
 
             // Create feature using the new feature management system
@@ -293,20 +293,20 @@ public partial class Index
 
                 // Build SliceDescriptors from FormViewModel
                 var listing = M.EnableListing && !string.IsNullOrWhiteSpace(M.ListingName)
-                    ? new SliceDescriptor(M.ListingName!, NameDerivationService.DerivePrefix(M.ListingName!))
+                    ? new SliceDescriptor(M.ListingName!, NameDerivationService.DerivePrefix(M.ListingName!)) { IsPublic = M.ListingPublic }
                     : null;
 
                 var form = M.EnableForm && !string.IsNullOrWhiteSpace(M.FormName)
-                    ? new SliceDescriptor(M.FormName!, NameDerivationService.DerivePrefix(M.FormName!))
+                    ? new SliceDescriptor(M.FormName!, NameDerivationService.DerivePrefix(M.FormName!)) { IsPublic = M.FormPublic }
                     : null;
 
                 var action = M.EnableAction && !string.IsNullOrWhiteSpace(M.ActionName)
-                    ? new SliceDescriptor(M.ActionName!, NameDerivationService.DerivePrefix(M.ActionName!))
+                    ? new SliceDescriptor(M.ActionName!, NameDerivationService.DerivePrefix(M.ActionName!)) { IsPublic = M.ActionPublic }
                     : null;
 
                 var selectList = M.EnableSelectList && !string.IsNullOrWhiteSpace(M.SelectListName)
                     ? new SelectListDescriptor(M.SelectListName!, NameDerivationService.DerivePrefix(M.SelectListName!),
-                        M.SelectListModelType, M.SelectListDataType)
+                        M.SelectListModelType, M.SelectListDataType) { IsPublic = M.SelectListPublic }
                     : null;
 
                 // Generate file preview for the new slice being configured
@@ -411,15 +411,19 @@ public class FormViewModel
     // Per-slice enable + name pairs
     public bool EnableListing { get; set; } = true;
     public string? ListingName { get; set; }
+    public bool ListingPublic { get; set; }
 
     public bool EnableForm { get; set; } = true;
     public string? FormName { get; set; }
+    public bool FormPublic { get; set; }
 
     public bool EnableAction { get; set; }
     public string? ActionName { get; set; }
+    public bool ActionPublic { get; set; }
 
     public bool EnableSelectList { get; set; }
     public string? SelectListName { get; set; }
+    public bool SelectListPublic { get; set; }
     public string SelectListModelType { get; set; } = "SelectOption";
     public string SelectListDataType { get; set; } = "string";
 
