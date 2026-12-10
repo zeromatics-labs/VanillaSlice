@@ -42,6 +42,8 @@ public class ExternalAccountLinkerPolicyTests : IClassFixture<LinkerProbeFixture
     [InlineData("override_can_deny_verification")]
     [InlineData("rule2_two_factor_account_conflicts")]
     [InlineData("rule2_locked_out_account_conflicts")]
+    [InlineData("rule2_unconfirmed_two_factor_account_is_reclaimed")]
+    [InlineData("rule2_unconfirmed_locked_out_account_is_reclaimed")]
     [InlineData("concurrent_first_login_real")]
     [InlineData("race_create_db_conflict_joins_linked_winner")]
     [InlineData("race_create_duplicate_result_joins_linked_winner")]

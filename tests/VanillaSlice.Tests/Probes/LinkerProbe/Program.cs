@@ -211,6 +211,51 @@ var scenarios = new Dictionary<string, Func<Probe, Task>>(StringComparer.Ordinal
         await p.ExpectLoginRowCountAsync(0);
     },
 
+    // R13a: an UNCONFIRMED account's 2FA was never proven to belong to the address owner (a squatter
+    // signed in on mobile can enable it), so a verified email reclaims the account instead of Conflict.
+    ["rule2_unconfirmed_two_factor_account_is_reclaimed"] = async p =>
+    {
+        var squatter = await p.CreateUserAsync("squat2fa@example.test", confirmed: false, password: true);
+        p.Expect((await p.Users.AddLoginAsync(squatter, new UserLoginInfo("Microsoft", "squatter-ms", "Microsoft"))).Succeeded, "seed login");
+        p.Expect((await p.Users.SetTwoFactorEnabledAsync(squatter, true)).Succeeded, "enable 2FA");
+        p.Expect((await p.Users.ResetAuthenticatorKeyAsync(squatter)).Succeeded, "authenticator key");
+        p.Expect((await p.Users.GenerateNewTwoFactorRecoveryCodesAsync(squatter, 5))?.Count() == 5, "recovery codes");
+        var stampBefore = (await p.ReloadAsync(squatter)).SecurityStamp;
+
+        var r = await p.ResolveAsync(Info("Google", "g-owner-2fa", "squat2fa@example.test", "true"), ExternalLinkMode.Web);
+        p.Expect(r is ExternalLinkResult.SignedIn s && s.User.Id == squatter.Id, $"expected SignedIn(reclaimed), got {r}");
+
+        var user = await p.ReloadAsync(squatter);
+        p.Expect(user.EmailConfirmed, "email confirmed by the verified provider");
+        p.Expect(!await p.Users.HasPasswordAsync(user), "the squatter's password must be removed");
+        p.Expect(!await p.Users.GetTwoFactorEnabledAsync(user), "2FA must be disabled");
+        p.Expect(await p.Users.CountRecoveryCodesAsync(user) == 0, "recovery codes must be cleared");
+        p.Expect(user.SecurityStamp != stampBefore, "the security stamp must change");
+        await p.ExpectLoginsAsync(user, "Google:g-owner-2fa");
+    },
+
+    // R13a: likewise for an unconfirmed account with an active lockout; the lockout is cleared too.
+    ["rule2_unconfirmed_locked_out_account_is_reclaimed"] = async p =>
+    {
+        var squatter = await p.CreateUserAsync("squatlock@example.test", confirmed: false, password: true);
+        p.Expect((await p.Users.AddLoginAsync(squatter, new UserLoginInfo("Microsoft", "squatter-ms-2", "Microsoft"))).Succeeded, "seed login");
+        p.Expect((await p.Users.SetLockoutEnabledAsync(squatter, true)).Succeeded, "enable lockout");
+        p.Expect((await p.Users.AccessFailedAsync(squatter)).Succeeded, "failed attempt");
+        p.Expect((await p.Users.SetLockoutEndDateAsync(squatter, DateTimeOffset.UtcNow.AddHours(1))).Succeeded, "lock out");
+        var stampBefore = (await p.ReloadAsync(squatter)).SecurityStamp;
+
+        var r = await p.ResolveAsync(Info("Apple", "001.owner-lock", "squatlock@example.test", "true"), ExternalLinkMode.Mobile);
+        p.Expect(r is ExternalLinkResult.SignedIn s && s.User.Id == squatter.Id, $"expected SignedIn(reclaimed), got {r}");
+
+        var user = await p.ReloadAsync(squatter);
+        p.Expect(user.EmailConfirmed, "email confirmed by the verified provider");
+        p.Expect(!await p.Users.IsLockedOutAsync(user), "the lockout must be cleared");
+        p.Expect(await p.Users.GetAccessFailedCountAsync(user) == 0, "failed-attempt count must be reset");
+        p.Expect(!await p.Users.HasPasswordAsync(user), "the squatter's password must be removed");
+        p.Expect(user.SecurityStamp != stampBefore, "the security stamp must change");
+        await p.ExpectLoginsAsync(user, "Apple:001.owner-lock");
+    },
+
     // Concurrency, real: two first sign-ins for the same new login run at the same time in separate
     // scopes (separate DbContexts and connections). Each must return SignedIn or throw
     // ExternalLinkException - nothing else - and exactly one user and one login row may exist.

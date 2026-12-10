@@ -102,8 +102,8 @@ public static class ExternalEmailVerification
 /// The single account-linking policy shared by the web portal and the mobile callback (spec §5.5):
 /// <list type="number">
 /// <item>An already-linked login signs in.</item>
-/// <item>A verified email matching an existing user is linked to that user — unless that account has
-/// two-factor enabled or is locked out, which is a conflict (the owner links it from Manage → External
+/// <item>A verified email matching an existing user is linked to that user — unless that confirmed
+/// account has two-factor enabled or is locked out, which is a conflict (the owner links it from Manage → External
 /// logins after a full sign-in), so a provider account can never become a way around 2FA or a lockout.</item>
 /// <item>A verified email with no match creates a confirmed user.</item>
 /// <item>An unverified or missing email with no match: web asks for an email; mobile creates an unconfirmed user.</item>
@@ -153,16 +153,21 @@ public sealed class ExternalAccountLinker(
                 return Conflict("conflict_unverified_email", email!, info, mode, existing);
             }
 
-            // Rule 2 exceptions: linking now would let the provider account skip this account's
-            // second factor (later sign-ins of a linked login bypass 2FA) or its lockout.
-            if (users.SupportsUserTwoFactor && await users.GetTwoFactorEnabledAsync(existing))
+            // Rule 2 exceptions, for CONFIRMED accounts only: linking now would let the provider account
+            // skip the owner's second factor (later sign-ins of a linked login bypass 2FA) or lockout.
+            // An unconfirmed account's 2FA or lockout was never proven to belong to the address owner
+            // (a squatter can set them), so it is reclaimed below instead, which wipes both.
+            if (existing.EmailConfirmed)
             {
-                return Conflict("conflict_two_factor_enabled", email!, info, mode, existing);
-            }
+                if (users.SupportsUserTwoFactor && await users.GetTwoFactorEnabledAsync(existing))
+                {
+                    return Conflict("conflict_two_factor_enabled", email!, info, mode, existing);
+                }
 
-            if (await users.IsLockedOutAsync(existing))
-            {
-                return Conflict("conflict_locked_out", email!, info, mode, existing);
+                if (await users.IsLockedOutAsync(existing))
+                {
+                    return Conflict("conflict_locked_out", email!, info, mode, existing);
+                }
             }
 
             // Rule 2: the provider proved the address, so this login belongs to the account.
@@ -258,7 +263,7 @@ public sealed class ExternalAccountLinker(
 
     /// <summary>
     /// An unconfirmed account whose address a provider has just verified may have been registered
-    /// by someone else ("pre-account takeover"): its password, other logins and 2FA setup were never
+    /// by someone else ("pre-account takeover"): its password, other logins, 2FA setup and lockout were never
     /// proven to belong to the address owner, so they are removed before the verified login is linked.
     /// </summary>
     private async Task ReclaimUnconfirmedAccountAsync(ApplicationUser user)
@@ -287,6 +292,13 @@ public sealed class ExternalAccountLinker(
         {
             // Generating zero codes replaces the stored set with an empty one.
             await users.GenerateNewTwoFactorRecoveryCodesAsync(user, 0);
+        }
+
+        if (users.SupportsUserLockout)
+        {
+            // A lockout earned by failed password attempts on credentials that are being removed.
+            Ensure(await users.SetLockoutEndDateAsync(user, null), "reclaim_clear_lockout");
+            Ensure(await users.ResetAccessFailedCountAsync(user), "reclaim_reset_access_failed");
         }
 
         user.EmailConfirmed = true;
