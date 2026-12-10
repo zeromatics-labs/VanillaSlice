@@ -63,6 +63,9 @@ public class GeneratedProjectSmokeTests
                 // Routes component App.razor renders. See the note in Task 13.
                 RenderingMode = RenderingMode.Auto,
                 IncludeAuthentication = includeAuthentication,
+                // All providers, so every provider registration and the linker compile on each
+                // TFM; with auth off the selection must be ignored (no provider code generated).
+                ExternalProviders = ExternalProviders.Google | ExternalProviders.Microsoft | ExternalProviders.Apple,
                 EmailProvider = EmailProvider.Dev,
                 IncludeWebProject = true,
                 IncludeHybridMaui = false,   // requires the MAUI workload

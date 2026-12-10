@@ -16,8 +16,17 @@ namespace ZKnow.VanillaStudio.Models
                 c.IncludeAuthentication &&
                 c.IncludeSampleData;
 
+            // Provider flags are "False" whenever authentication is off, so a provider block never
+            // renders without the identity code it depends on (templates cannot nest the checks).
+            var providers = c.IncludeAuthentication ? c.EffectiveExternalProviders : ExternalProviders.None;
+            static string Flag(bool on) => on ? "True" : "False";
+
             return new Dictionary<string, object>
             {
+                ["IncludeGoogle"] = Flag(providers.HasFlag(ExternalProviders.Google)),
+                ["IncludeMicrosoft"] = Flag(providers.HasFlag(ExternalProviders.Microsoft)),
+                ["IncludeApple"] = Flag(providers.HasFlag(ExternalProviders.Apple)),
+                ["IncludeExternalLogin"] = Flag(providers != ExternalProviders.None),
                 ["IncludeAuthentication"] = c.IncludeAuthentication ? "True" : "False",
                 ["UseShippedMigrations"] = useShippedMigrations ? "True" : "False",
                 ["CommunityToolkitMauiVersion"] = c.CommunityToolkitMauiVersion,

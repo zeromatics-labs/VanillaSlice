@@ -25,6 +25,13 @@ namespace ZKnow.VanillaStudio.Services
                 return false;
             }
 
+            // Maintainer notes for the template itself (which scaffold lines VanillaSlice patched);
+            // they describe template syntax, not the generated project.
+            if (path.Equals("Components/Account/SCAFFOLD-PATCHES.md", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             return true;
         };
 

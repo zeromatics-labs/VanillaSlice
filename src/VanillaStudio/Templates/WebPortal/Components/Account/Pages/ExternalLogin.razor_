@@ -7,6 +7,11 @@
 @using Microsoft.AspNetCore.Identity
 @using Microsoft.AspNetCore.WebUtilities
 @using {{ProjectName}}.Server.Data
+{{#if (eq IncludeExternalLogin "True")}}
+@using Microsoft.AspNetCore.Authentication
+@using {{ProjectName}}.Server.DataServices.Identity
+@inject ExternalAccountLinker Linker
+{{/if}}
 
 @inject SignInManager<ApplicationUser> SignInManager
 @inject UserManager<ApplicationUser> UserManager
@@ -16,6 +21,19 @@
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<ExternalLogin> Logger
 
+{{#if (eq IncludeExternalLogin "True")}}
+@if (conflictProvider is not null)
+{
+    <PageTitle>Log in</PageTitle>
+    <h1>Log in</h1>
+    <div class="alert alert-warning" role="alert">
+        An account with this email already exists. Sign in with your password, then add @conflictProvider under Manage → External logins.
+    </div>
+    <p><a href="Account/Login">Log in with your password</a></p>
+}
+else
+{
+{{/if}}
 <PageTitle>Register</PageTitle>
 
 <StatusMessage Message="@message" />
@@ -43,12 +61,18 @@
         </EditForm>
     </div>
 </div>
+{{#if (eq IncludeExternalLogin "True")}}
+}
+{{/if}}
 
 @code {
     public const string LoginCallbackAction = "LoginCallback";
 
     private string? message;
     private ExternalLoginInfo? externalLoginInfo;
+{{#if (eq IncludeExternalLogin "True")}}
+    private string? conflictProvider;
+{{/if}}
 
     [CascadingParameter]
     private HttpContext HttpContext { get; set; } = default!;
@@ -129,6 +153,65 @@
             RedirectManager.RedirectTo("Account/Lockout");
             return;
         }
+{{#if (eq IncludeExternalLogin "True")}}
+
+        // Scaffold patch (see Account/SCAFFOLD-PATCHES.md): linking follows the policy shared with the
+        // mobile callback, ExternalAccountLinker, instead of always asking for an email.
+        ExternalLinkResult link;
+        try
+        {
+            link = await Linker.ResolveAsync(externalLoginInfo, ExternalLinkMode.Web);
+        }
+        catch (ExternalLinkException)
+        {
+            message = "Error: Your sign-in could not be completed. Please try again.";
+            return;
+        }
+
+        switch (link)
+        {
+            case ExternalLinkResult.SignedIn:
+                // The login is now linked. Sign in through Identity's own checks (lockout, confirmed
+                // account) and, unlike the already-linked case above, do NOT bypass two-factor: a login
+                // linked by email alone must not skip a second factor the account owner turned on.
+                var linkedResult = await SignInManager.ExternalLoginSignInAsync(
+                    externalLoginInfo.LoginProvider,
+                    externalLoginInfo.ProviderKey,
+                    isPersistent: false,
+                    bypassTwoFactor: false);
+
+                if (linkedResult.Succeeded)
+                {
+                    Logger.LogInformation("User signed in with {LoginProvider} provider.", externalLoginInfo.LoginProvider);
+                    RedirectManager.RedirectTo(ReturnUrl);
+                }
+                else if (linkedResult.RequiresTwoFactor)
+                {
+                    RedirectManager.RedirectTo(
+                        "Account/LoginWith2fa",
+                        new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = false });
+                }
+                else if (linkedResult.IsLockedOut)
+                {
+                    RedirectManager.RedirectTo("Account/Lockout");
+                }
+                else
+                {
+                    // Linked to an account whose email is not confirmed yet.
+                    await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+                    RedirectManager.RedirectToWithStatus("Account/Login", "Error: Confirm your email address before signing in.", HttpContext);
+                }
+                return;
+
+            case ExternalLinkResult.Conflict conflict:
+                // Never link or create; the user links this provider after a password sign-in.
+                await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+                conflictProvider = conflict.ProviderDisplayName;
+                return;
+        }
+
+        // ExternalLinkResult.NeedsEmail: the scaffold's "enter your email" step below.
+{{/if}}
 
         // If the user does not have an account, then ask the user to create an account.
         if (externalLoginInfo.Principal.HasClaim(c => c.Type == ClaimTypes.Email))

@@ -185,6 +185,59 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
         });
     }
 
+    // Review focus 4: providers selected at generation time but no keys configured. The generated
+    // appsettings.Development.json ships every Authentication:* value empty and the project's
+    // user-secrets id is fresh, so neither host registers a provider - and both must still start.
+    [Fact]
+    public async Task App_starts_with_providers_selected_but_unconfigured()
+    {
+        var project = await _projects.GetAsync(DotNetVersion.Net11, DatabaseProvider.SQLite, includeAuthentication: true,
+            ExternalProviders.Google | ExternalProviders.Microsoft | ExternalProviders.Apple);
+        await using var app = await RunningApp.StartAsync(project, DatabaseProvider.SQLite);
+
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var portal = NewClient(app.Portal.BaseAddress);
+            using var api = NewClient(app.Api.BaseAddress);
+
+            using (var health = await portal.GetAsync("health"))
+                await AssertStatusAsync(HttpStatusCode.OK, health, "WebPortal GET /health");
+            using (var health = await api.GetAsync("health"))
+                await AssertStatusAsync(HttpStatusCode.OK, health, "WebAPI GET /health");
+
+            using var login = await portal.GetAsync("Account/Login");
+            var html = await AssertStatusAsync(HttpStatusCode.OK, login, "WebPortal GET /Account/Login");
+            Assert.DoesNotContain("Google", html);
+            Assert.DoesNotContain("value=\"Microsoft\"", html);
+            Assert.DoesNotContain("value=\"Apple\"", html);
+            Assert.DoesNotContain("Account/PerformExternalLogin", html);
+        });
+    }
+
+    // Positive control for the test above: the same build, given keys for one provider through
+    // configuration, registers exactly that provider and the login page offers it.
+    [Fact]
+    public async Task Configured_provider_appears_on_login_page()
+    {
+        var project = await _projects.GetAsync(DotNetVersion.Net11, DatabaseProvider.SQLite, includeAuthentication: true,
+            ExternalProviders.Google | ExternalProviders.Microsoft | ExternalProviders.Apple);
+        await using var app = await RunningApp.StartAsync(project, DatabaseProvider.SQLite, new Dictionary<string, string>
+        {
+            ["Authentication__Google__ClientId"] = "test-client-id",
+            ["Authentication__Google__ClientSecret"] = "test-client-secret",
+        });
+
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var portal = NewClient(app.Portal.BaseAddress);
+            using var login = await portal.GetAsync("Account/Login");
+            var html = await AssertStatusAsync(HttpStatusCode.OK, login, "WebPortal GET /Account/Login");
+            Assert.Contains("value=\"Google\"", html);
+            Assert.DoesNotContain("value=\"Microsoft\"", html);
+            Assert.DoesNotContain("value=\"Apple\"", html);
+        });
+    }
+
     [Fact]
     public async Task Generated_SliceFactory_emits_public_and_protected_controllers()
     {
@@ -417,7 +470,8 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
         public GeneratedAppHost Api { get; private set; } = null!;
         public GeneratedAppHost Portal { get; private set; } = null!;
 
-        public static async Task<RunningApp> StartAsync(BuiltProject project, DatabaseProvider databaseProvider)
+        public static async Task<RunningApp> StartAsync(BuiltProject project, DatabaseProvider databaseProvider,
+            IReadOnlyDictionary<string, string>? extraEnvironment = null)
         {
             var dataDirectory = Path.Combine(Path.GetTempPath(), $"vs-rt-data-{Guid.NewGuid():N}");
             Directory.CreateDirectory(dataDirectory);
@@ -427,6 +481,8 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
                 ? Environment.GetEnvironmentVariable(SqlServerEnvVar)!
                 : $"Data Source={dataDirectory}/app.db";
             var env = new Dictionary<string, string> { ["ConnectionStrings__DefaultConnection"] = connectionString };
+            foreach (var (key, value) in extraEnvironment ?? new Dictionary<string, string>())
+                env[key] = value;
 
             using var startup = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             try
@@ -480,11 +536,13 @@ public sealed class RuntimeProjectFixture : IDisposable
     private readonly ConcurrentDictionary<string, Lazy<Task<BuiltProject>>> _projects = new();
     private readonly ConcurrentBag<string> _directoriesToDelete = [];
 
-    public Task<BuiltProject> GetAsync(DotNetVersion dotNetVersion, DatabaseProvider databaseProvider, bool includeAuthentication) =>
-        _projects.GetOrAdd($"{dotNetVersion}-{databaseProvider}-{includeAuthentication}",
-            _ => new Lazy<Task<BuiltProject>>(() => GenerateAndBuildAsync(dotNetVersion, databaseProvider, includeAuthentication))).Value;
+    public Task<BuiltProject> GetAsync(DotNetVersion dotNetVersion, DatabaseProvider databaseProvider, bool includeAuthentication,
+        ExternalProviders externalProviders = ExternalProviders.None) =>
+        _projects.GetOrAdd($"{dotNetVersion}-{databaseProvider}-{includeAuthentication}-{(int)externalProviders}",
+            _ => new Lazy<Task<BuiltProject>>(() => GenerateAndBuildAsync(dotNetVersion, databaseProvider, includeAuthentication, externalProviders))).Value;
 
-    private async Task<BuiltProject> GenerateAndBuildAsync(DotNetVersion dotNetVersion, DatabaseProvider databaseProvider, bool includeAuthentication)
+    private async Task<BuiltProject> GenerateAndBuildAsync(DotNetVersion dotNetVersion, DatabaseProvider databaseProvider,
+        bool includeAuthentication, ExternalProviders externalProviders)
     {
         var outputDirectory = Path.Combine(Path.GetTempPath(), $"vs-rt-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outputDirectory);
@@ -499,6 +557,7 @@ public sealed class RuntimeProjectFixture : IDisposable
             UIFramework = UIFramework.Bootstrap,
             RenderingMode = RenderingMode.Auto,
             IncludeAuthentication = includeAuthentication,
+            ExternalProviders = externalProviders,
             EmailProvider = EmailProvider.Dev,
             IncludeWebProject = true,
             IncludeHybridMaui = false,
@@ -512,7 +571,7 @@ public sealed class RuntimeProjectFixture : IDisposable
         var build = await DotNetProcessRunner.RunAsync("dotnet", $"build \"{solution}\" --nodereuse:false", outputDirectory);
         if (build.ExitCode != 0)
             throw new InvalidOperationException(
-                $"Generated project ({dotNetVersion}, {databaseProvider}, auth={includeAuthentication}) failed to build. " +
+                $"Generated project ({dotNetVersion}, {databaseProvider}, auth={includeAuthentication}, providers={externalProviders}) failed to build. " +
                 $"Left at {outputDirectory}{Environment.NewLine}{build.Output}");
 
         _directoriesToDelete.Add(outputDirectory);

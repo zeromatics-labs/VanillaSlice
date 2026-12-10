@@ -72,6 +72,21 @@ namespace ZKnow.VanillaStudio.Services
             }
         }
 
+        /// <summary>
+        /// Decides which template files belong in the generated Server.DataServices project.
+        /// The path is template-relative with forward slashes, before placeholder substitution.
+        /// </summary>
+        public static Func<string, bool> ServerDataServicesIncludeFileFor(ProjectConfiguration config) => path =>
+        {
+            // The account-linking policy exists only when a social provider is generated.
+            if (path.StartsWith("Identity/", StringComparison.OrdinalIgnoreCase))
+            {
+                return TemplateParameters.Shared(config)["IncludeExternalLogin"] is "True";
+            }
+
+            return true;
+        };
+
         public async Task<List<GeneratedFile>> GenerateServerDataServicesProjectAsync(ProjectConfiguration config)
         {
             try
@@ -91,7 +106,8 @@ namespace ZKnow.VanillaStudio.Services
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "ServerDataServices",
                     parameters,
-                    $"{config.ProjectName}.Platform/{config.ProjectName}.Server.DataServices");
+                    $"{config.ProjectName}.Platform/{config.ProjectName}.Server.DataServices",
+                    ServerDataServicesIncludeFileFor(config));
 
                 _logger.LogInformation("✅ Generated {FileCount} Server.DataServices files", generatedFiles.Count);
                 return generatedFiles;

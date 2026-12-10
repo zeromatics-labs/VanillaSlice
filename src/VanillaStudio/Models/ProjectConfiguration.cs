@@ -50,6 +50,24 @@ namespace ZKnow.VanillaStudio.Models
         public EmailProvider EmailProvider { get; set; } = EmailProvider.Dev;
         public string EmailFromAddress { get; set; } = "noreply@localhost";
 
+        // Social sign-in (used when IncludeAuthentication is true). What the user ticked in the wizard;
+        // templates read EffectiveExternalProviders instead.
+        public ExternalProviders ExternalProviders { get; set; } = ExternalProviders.None;
+
+        /// <summary>
+        /// The providers actually generated. App Store Review Guideline 4.8: an iOS app that offers
+        /// another social sign-in must also offer Sign in with Apple, so Apple is added whenever Google
+        /// or Microsoft is selected together with an iOS-capable MAUI host.
+        /// </summary>
+        public ExternalProviders EffectiveExternalProviders =>
+            (ExternalProviders & (ExternalProviders.Google | ExternalProviders.Microsoft)) != 0 && (IncludeHybridMaui || IncludeMauiNative)
+                ? ExternalProviders | ExternalProviders.Apple
+                : ExternalProviders;
+
+        /// <summary>True when Apple is selected only because Guideline 4.8 requires it.</summary>
+        public bool IsAppleForced =>
+            !ExternalProviders.HasFlag(ExternalProviders.Apple) && EffectiveExternalProviders.HasFlag(ExternalProviders.Apple);
+
         // Database Configuration
         public DatabaseProvider DatabaseProvider { get; set; } = DatabaseProvider.SqlServer;
         public string ConnectionStringName { get; set; } = "DefaultConnection";
@@ -158,6 +176,15 @@ namespace ZKnow.VanillaStudio.Models
 
         [Display(Name = "No Database")]
         None = 4
+    }
+
+    [Flags]
+    public enum ExternalProviders
+    {
+        None = 0,
+        Google = 1,
+        Microsoft = 2,
+        Apple = 4
     }
 
     public enum EmailProvider

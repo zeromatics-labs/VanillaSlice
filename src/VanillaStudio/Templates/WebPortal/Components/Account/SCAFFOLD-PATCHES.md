@@ -1,0 +1,10 @@
+# Account scaffold patch register
+
+The pages under `Components/Account` come from the ASP.NET Core Identity scaffold
+(`dotnet new blazor --auth Individual`). They are kept as close to that scaffold as possible so a
+future .NET release can be re-copied over them. Every deliberate deviation is listed here; re-apply
+each one after re-copying the scaffold.
+
+| # | File | Reason | Summary of the change |
+|---|------|--------|-----------------------|
+| 1 | `Pages/ExternalLogin.razor_` | The scaffold always asks for an email and creates a new account for an unlinked external login. VanillaSlice applies one account-linking policy (spec §5.5) on web and mobile, implemented once in `ExternalAccountLinker` (Server.DataServices, `Identity/ExternalAccountLinker.cs`). | All additions sit inside `{{#if (eq IncludeExternalLogin "True")}}` blocks; without a social provider the page is the unmodified scaffold. Adds `@using Microsoft.AspNetCore.Authentication`, `@using {{ProjectName}}.Server.DataServices.Identity` and `@inject ExternalAccountLinker Linker`. In `OnLoginCallbackAsync`, after the scaffold's `ExternalLoginSignInAsync` / lockout checks, calls `Linker.ResolveAsync(info, ExternalLinkMode.Web)`: `SignedIn` (the login is now linked) → `SignInManager.ExternalLoginSignInAsync(..., bypassTwoFactor: false)` so lockout, confirmed-account and two-factor checks apply to a login linked by email, then redirect to `ReturnUrl`, `Account/LoginWith2fa`, `Account/Lockout`, or back to login with a "confirm your email" status; `Conflict` → clear the external cookie and render "An account with this email already exists. Sign in with your password, then add {Provider} under Manage → External logins." (markup wrapped in `@if (conflictProvider is not null) { … } else { scaffold markup }`); `NeedsEmail` → falls through to the scaffold's existing "enter your email" form and confirmation email, unchanged. An `ExternalLinkException` (Identity refused a write, e.g. a concurrent duplicate) shows a generic error in the scaffold's `StatusMessage`. |
