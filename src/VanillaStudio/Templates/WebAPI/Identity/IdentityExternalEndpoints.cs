@@ -41,13 +41,33 @@ public static class IdentityExternalEndpoints
     /// <summary>Base64url(SHA-256) without padding is always 43 characters.</summary>
     private const int S256ChallengeLength = 43;
 
+    /// <summary>
+    /// The <c>OnRemoteFailure</c> handler for every provider registered on this host. A provider-side
+    /// failure (the user denied consent, the provider returned an error, the state was invalid) would
+    /// otherwise throw into a 500 page inside the system browser, which never returns to the app. WebAPI's
+    /// external schemes serve only the mobile flow, so the browser goes back to the app with
+    /// <c>?error=sign_in_failed</c>. Only the reason code and the provider are logged: the failure's message
+    /// can carry the provider's raw response.
+    /// </summary>
+    public static Func<RemoteFailureContext, Task> RemoteFailureToApp(string allowedRedirectUri)
+    {
+        EnsureAbsolute(allowedRedirectUri);
+        var target = QueryHelpers.AddQueryString(allowedRedirectUri, "error", "sign_in_failed");
+        return context =>
+        {
+            Logger(context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>()).LogWarning(
+                "Mobile external sign-in ended with {Error} ({Reason}) for provider {Provider}.",
+                "sign_in_failed", "remote_failure", context.Scheme.Name);
+            context.Response.Redirect(target);
+            context.HandleResponse();
+            return Task.CompletedTask;
+        };
+    }
+
     public static IEndpointRouteBuilder MapExternalIdentityEndpoints(this IEndpointRouteBuilder identityGroup, string allowedRedirectUri)
     {
         ArgumentNullException.ThrowIfNull(identityGroup);
-        if (!Uri.TryCreate(allowedRedirectUri, UriKind.Absolute, out _))
-        {
-            throw new ArgumentException("The mobile redirect URI must be an absolute URI such as myapp.auth://auth.", nameof(allowedRedirectUri));
-        }
+        EnsureAbsolute(allowedRedirectUri);
 
         identityGroup.MapGet("external/{provider}", async (string provider, HttpContext context,
             SignInManager<ApplicationUser> signInManager, LinkGenerator links, ILoggerFactory loggers) =>
@@ -204,6 +224,14 @@ public static class IdentityExternalEndpoints
         }).AllowAnonymous().Produces<AccessTokenResponse>();
 
         return identityGroup;
+    }
+
+    private static void EnsureAbsolute(string allowedRedirectUri)
+    {
+        if (!Uri.TryCreate(allowedRedirectUri, UriKind.Absolute, out _))
+        {
+            throw new ArgumentException("The mobile redirect URI must be an absolute URI such as myapp.auth://auth.", nameof(allowedRedirectUri));
+        }
     }
 
     private static ILogger Logger(ILoggerFactory loggers) =>

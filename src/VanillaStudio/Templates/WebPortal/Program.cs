@@ -93,6 +93,18 @@ builder.Services.ConfigureApplicationCookie(o =>
 // callback and the account-linking decision, which ExternalAccountLinker makes for web and mobile.
 var externalAuth = builder.Services.AddAuthentication();
 builder.Services.AddScoped<ExternalAccountLinker>();
+// A provider-side failure (denied consent, provider error, invalid state) would otherwise throw into a
+// 500. Send it to the scaffold's ExternalLogin page, whose RemoteError parameter shows a status message on
+// the login page. A fixed message only: the failure's own text can carry the provider's raw response.
+static Task ExternalRemoteFailure(RemoteFailureContext context)
+{
+    context.HttpContext.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("ExternalLogin")
+        .LogWarning("External sign-in failed at the provider ({Reason}) for provider {Provider}.", "remote_failure", context.Scheme.Name);
+    context.Response.Redirect(context.Request.PathBase + "/Account/ExternalLogin?RemoteError=" +
+        Uri.EscapeDataString("Sign-in was cancelled or could not be completed."));
+    context.HandleResponse();
+    return Task.CompletedTask;
+}
 {{/if}}
 {{#if (eq IncludeGoogle "True")}}
 if (builder.Configuration["Authentication:Google:ClientId"] is { Length: > 0 } googleClientId &&
@@ -103,6 +115,7 @@ if (builder.Configuration["Authentication:Google:ClientId"] is { Length: > 0 } g
         o.SignInScheme = IdentityConstants.ExternalScheme;
         o.ClientId = googleClientId;
         o.ClientSecret = googleClientSecret;
+        o.Events.OnRemoteFailure = ExternalRemoteFailure;
         // The handler reads Google's v3 userinfo endpoint, which reports "email_verified" but the
         // handler does not map it. ExternalEmailVerification trusts a Google email only with it.
         o.ClaimActions.MapJsonKey("email_verified", "email_verified");
@@ -119,6 +132,7 @@ if (builder.Configuration["Authentication:Microsoft:ClientId"] is { Length: > 0 
         o.SignInScheme = IdentityConstants.ExternalScheme;
         o.ClientId = microsoftClientId;
         o.ClientSecret = microsoftClientSecret;
+        o.Events.OnRemoteFailure = ExternalRemoteFailure;
     });
 }
 {{/if}}
@@ -146,6 +160,7 @@ if (builder.Configuration["Authentication:Apple:ClientId"] is { Length: > 0 } ap
         o.ClientId = appleClientId;
         o.TeamId = appleTeamId;
         o.KeyId = appleKeyId;
+        o.Events.OnRemoteFailure = ExternalRemoteFailure;
         // The library's key loader: sets GenerateClientSecret and signs the client secret with this key.
         o.UsePrivateKey(_ => new Microsoft.Extensions.FileProviders.Physical.PhysicalFileInfo(new FileInfo(appleKeyFile)));
     });

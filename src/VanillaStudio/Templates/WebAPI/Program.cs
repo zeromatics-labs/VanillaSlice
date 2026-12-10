@@ -54,6 +54,14 @@ builder.Services.AddScoped<ExternalAccountLinker>();
 // single instance; with several instances, register a distributed cache and see ExternalLoginCodeStore.
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSingleton<ExternalLoginCodeStore>();
+// The mobile apps' callback URI: the only redirect target the /identity/external endpoints accept, and
+// where a failed provider round trip sends the browser back. Override with Authentication:MobileRedirectUri
+// if the apps register a different one.
+var mobileRedirectUri = builder.Configuration["Authentication:MobileRedirectUri"] is { Length: > 0 } configuredMobileRedirectUri
+    ? configuredMobileRedirectUri
+    : "{{CallbackScheme}}://auth";
+// A denied consent or provider error returns to the app with ?error=sign_in_failed instead of a 500.
+var remoteFailureToApp = IdentityExternalEndpoints.RemoteFailureToApp(mobileRedirectUri);
 {{/if}}
 {{#if (eq IncludeGoogle "True")}}
 if (builder.Configuration["Authentication:Google:ClientId"] is { Length: > 0 } googleClientId &&
@@ -64,6 +72,7 @@ if (builder.Configuration["Authentication:Google:ClientId"] is { Length: > 0 } g
         o.SignInScheme = IdentityConstants.ExternalScheme;
         o.ClientId = googleClientId;
         o.ClientSecret = googleClientSecret;
+        o.Events.OnRemoteFailure = remoteFailureToApp;
         // The handler reads Google's v3 userinfo endpoint, which reports "email_verified" but the
         // handler does not map it. ExternalEmailVerification trusts a Google email only with it.
         o.ClaimActions.MapJsonKey("email_verified", "email_verified");
@@ -80,6 +89,7 @@ if (builder.Configuration["Authentication:Microsoft:ClientId"] is { Length: > 0 
         o.SignInScheme = IdentityConstants.ExternalScheme;
         o.ClientId = microsoftClientId;
         o.ClientSecret = microsoftClientSecret;
+        o.Events.OnRemoteFailure = remoteFailureToApp;
     });
 }
 {{/if}}
@@ -107,6 +117,7 @@ if (builder.Configuration["Authentication:Apple:ClientId"] is { Length: > 0 } ap
         o.ClientId = appleClientId;
         o.TeamId = appleTeamId;
         o.KeyId = appleKeyId;
+        o.Events.OnRemoteFailure = remoteFailureToApp;
         // The library's key loader: sets GenerateClientSecret and signs the client secret with this key.
         o.UsePrivateKey(_ => new Microsoft.Extensions.FileProviders.Physical.PhysicalFileInfo(new FileInfo(appleKeyFile)));
     });
@@ -165,12 +176,8 @@ app.UseAuthorization();
 app.MapGroup("/identity").MapIdentityApi<ApplicationUser>();
 {{/if}}
 {{#if (eq IncludeExternalLogin "True")}}
-// Mobile social sign-in. The apps' callback URI is the only redirect target accepted; override it with
-// Authentication:MobileRedirectUri if the apps register a different one.
-app.MapGroup("/identity").MapExternalIdentityEndpoints(
-    builder.Configuration["Authentication:MobileRedirectUri"] is { Length: > 0 } mobileRedirectUri
-        ? mobileRedirectUri
-        : "{{CallbackScheme}}://auth");
+// Mobile social sign-in (see mobileRedirectUri above).
+app.MapGroup("/identity").MapExternalIdentityEndpoints(mobileRedirectUri);
 {{/if}}
 
 app.MapControllers();

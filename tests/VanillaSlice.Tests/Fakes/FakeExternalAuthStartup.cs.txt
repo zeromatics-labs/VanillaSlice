@@ -1,15 +1,20 @@
 // Test-only. RuntimeIdentityFlowTests copies this file into a generated WebAPI project as
-// FakeExternalAuthStartup.cs (replacing __ProjectName__) before building it, and activates it with
-// ASPNETCORE_HOSTINGSTARTUPASSEMBLIES={ProjectName}.WebAPI. Generated projects never contain it.
+// FakeExternalAuthStartup.cs (replacing __ProjectName__ and __MobileRedirectUri__) before building it,
+// and activates it with ASPNETCORE_HOSTINGSTARTUPASSEMBLIES={ProjectName}.WebAPI.
+// Generated projects never contain it.
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using __ProjectName__.Server.DataServices.Identity;
+using __ProjectName__.WebAPI.Identity;
 
 [assembly: HostingStartup(typeof(VanillaSliceTestFakes.FakeExternalAuthStartup))]
 
@@ -22,29 +27,72 @@ public sealed class FakeExternalAuthStartup : IHostingStartup
     public void Configure(IWebHostBuilder builder) => builder.ConfigureServices(services =>
     {
         // A display name makes it an external scheme for SignInManager.GetExternalAuthenticationSchemesAsync.
-        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, FakeExternalAuthHandler>(Scheme, Scheme, _ => { });
+        services.AddAuthentication().AddRemoteScheme<FakeRemoteOptions, FakeExternalAuthHandler>(Scheme, Scheme, o =>
+        {
+            o.SignInScheme = IdentityConstants.ExternalScheme;
+            // Wired exactly as the generated Program.cs wires Google, Microsoft and Apple.
+            o.Events.OnRemoteFailure = IdentityExternalEndpoints.RemoteFailureToApp("__MobileRedirectUri__");
+        });
+        services.AddOptions<FakeRemoteOptions>(Scheme).Configure<IDataProtectionProvider>((o, dataProtection) =>
+            o.StateDataFormat = new PropertiesDataFormat(dataProtection.CreateProtector("VanillaSliceTestFakes.Fake.State")));
         services.AddSingleton<IExternalVerificationOverride, FakeVerificationOverride>();
     });
 }
 
+public sealed class FakeRemoteOptions : RemoteAuthenticationOptions
+{
+    public FakeRemoteOptions()
+    {
+        CallbackPath = "/signin-fake";
+        // OAuthOptions creates its events object; RemoteAuthenticationOptions does not.
+        Events = new RemoteAuthenticationEvents();
+    }
+
+    public ISecureDataFormat<AuthenticationProperties> StateDataFormat { get; set; } = null!;
+}
+
 /// <summary>
-/// Stands in for a remote provider. Its challenge immediately "returns from the provider": it signs the
-/// identity named by the current request's query (fake_email, fake_verified, optional fake_key) into the
-/// external cookie with the challenge's properties, then redirects to properties.RedirectUri - the same
-/// end state a real remote handler reaches after its own callback.
+/// Stands in for a remote provider, through the real RemoteAuthenticationHandler pipeline.
+/// The challenge reads the start request's query (fake_email, fake_verified, optional fake_key and
+/// fake_fail) and "sends the browser to the provider", which immediately answers on /signin-fake with
+/// the protected state - as a provider echoes it back. The callback then succeeds (the base handler signs
+/// into the external cookie and redirects to properties.RedirectUri) or, with fake_fail=1, fails, which
+/// runs Events.OnRemoteFailure exactly as a denied consent or a provider error would.
 /// </summary>
 public sealed class FakeExternalAuthHandler(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
-    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+    IOptionsMonitor<FakeRemoteOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : RemoteAuthenticationHandler<FakeRemoteOptions>(options, logger, encoder)
 {
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
-        Task.FromResult(AuthenticateResult.NoResult());
-
-    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
+    protected override Task HandleChallengeAsync(AuthenticationProperties properties)
     {
-        var email = Request.Query["fake_email"].ToString();
-        var verified = Request.Query["fake_verified"].ToString();
-        var key = Request.Query["fake_key"].ToString();
+        var callback = QueryHelpers.AddQueryString(OriginalPathBase + Options.CallbackPath, new Dictionary<string, string?>
+        {
+            ["state"] = Options.StateDataFormat.Protect(properties),
+            ["email"] = Request.Query["fake_email"].ToString(),
+            ["verified"] = Request.Query["fake_verified"].ToString(),
+            ["key"] = Request.Query["fake_key"].ToString(),
+            ["fail"] = Request.Query["fake_fail"].ToString(),
+        });
+        Response.Redirect(callback);
+        return Task.CompletedTask;
+    }
+
+    protected override Task<HandleRequestResult> HandleRemoteAuthenticateAsync()
+    {
+        var properties = Options.StateDataFormat.Unprotect(Request.Query["state"]);
+        if (properties is null)
+        {
+            return Task.FromResult(HandleRequestResult.Fail("The fake provider's state was missing or invalid."));
+        }
+
+        if (Request.Query["fail"] == "1")
+        {
+            return Task.FromResult(HandleRequestResult.Fail("The fake provider reported an error.", properties));
+        }
+
+        var email = Request.Query["email"].ToString();
+        var verified = Request.Query["verified"].ToString();
+        var key = Request.Query["key"].ToString();
         if (string.IsNullOrEmpty(key))
         {
             key = "fake-" + email;
@@ -61,11 +109,8 @@ public sealed class FakeExternalAuthHandler(
             identity.AddClaim(new Claim("email_verified", verified));
         }
 
-        properties.Items["LoginProvider"] = Scheme.Name;
-        var redirect = properties.RedirectUri ?? "/";
-        properties.RedirectUri = null;
-        await Context.SignInAsync(IdentityConstants.ExternalScheme, new ClaimsPrincipal(identity), properties);
-        Response.Redirect(redirect);
+        return Task.FromResult(HandleRequestResult.Success(
+            new AuthenticationTicket(new ClaimsPrincipal(identity), properties, Scheme.Name)));
     }
 }
 

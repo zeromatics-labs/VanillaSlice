@@ -527,6 +527,29 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
         });
     }
 
+    // Ruling R14: a provider-side failure (denied consent, provider error, bad state) runs the scheme's
+    // OnRemoteFailure, which must send the browser back to the app instead of throwing into a 500.
+    [Fact]
+    public async Task External_remote_failure_redirects_sign_in_failed()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            var flow = await RunExternalFlowAsync(app.Api, "fail@x.test", verified: true, Pkce.Create().Challenge,
+                expectCode: false, fail: true);
+
+            Assert.Equal($"{MobileRedirect}?error=sign_in_failed", flow.Final);
+            Assert.Contains(flow.Locations, l => l.Contains("/signin-fake", StringComparison.Ordinal));
+            // Our Warning carries the reason code and provider only. (ASP.NET Core's handler base logs the
+            // failure message itself at Information, "Error from RemoteAuthentication: ..."; that is framework
+            // behavior, not this handler's.)
+            var ours = app.Api.Output.Split('\n').Where(l => l.Contains("(remote_failure)", StringComparison.Ordinal)).ToList();
+            Assert.Single(ours);
+            Assert.Contains("for provider Fake.", ours[0]);
+            Assert.DoesNotContain("reported an error", ours[0]);
+        });
+    }
+
     private async Task<RunningApp> StartExternalAppAsync()
     {
         var project = await _projects.GetAsync(DotNetVersion.Net11, DatabaseProvider.SQLite, includeAuthentication: true,
@@ -535,10 +558,12 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             RuntimeProjectFixture.FakeExternalAuthEnvironment, apiOnly: true);
     }
 
-    private static string StartUrl(string provider, string redirectUri, string challenge, string email, bool verified) =>
+    private static string StartUrl(string provider, string redirectUri, string challenge, string email, bool verified,
+        bool fail = false) =>
         $"identity/external/{Uri.EscapeDataString(provider)}?redirect_uri={Uri.EscapeDataString(redirectUri)}" +
         $"&code_challenge={Uri.EscapeDataString(challenge)}" +
-        $"&fake_email={Uri.EscapeDataString(email)}&fake_verified={(verified ? "true" : "false")}";
+        $"&fake_email={Uri.EscapeDataString(email)}&fake_verified={(verified ? "true" : "false")}" +
+        (fail ? "&fake_fail=1" : "");
 
     private sealed record ExternalFlow(IReadOnlyList<string> Locations, string Final, string Code);
 
@@ -547,12 +572,12 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
     /// cookies) until one leaves for the app's callback scheme. Returns every Location seen.
     /// </summary>
     private static async Task<ExternalFlow> RunExternalFlowAsync(GeneratedAppHost api, string email, bool verified,
-        string challenge, bool expectCode = true)
+        string challenge, bool expectCode = true, bool fail = false)
     {
         var cookies = new CookieContainer();
         using var browser = NewClient(api.BaseAddress, cookies);
         var locations = new List<string>();
-        var next = new Uri(api.BaseAddress, StartUrl("Fake", MobileRedirect, challenge, email, verified));
+        var next = new Uri(api.BaseAddress, StartUrl("Fake", MobileRedirect, challenge, email, verified, fail));
 
         for (var hop = 0; hop < 5; hop++)
         {
@@ -1005,6 +1030,9 @@ public sealed class RuntimeProjectFixture : IDisposable
 
     public const string ProjectName = "RtProbe";
 
+    /// <summary>The generated WebAPI's default mobile redirect ({CallbackScheme}://auth).</summary>
+    public static readonly string MobileRedirectUri = TemplateParameters.CallbackScheme(ProjectName) + "://auth";
+
     /// <summary>Environment that activates the injected fake provider in the WebAPI host.</summary>
     public static IReadOnlyDictionary<string, string> FakeExternalAuthEnvironment { get; } = new Dictionary<string, string>
     {
@@ -1048,7 +1076,9 @@ public sealed class RuntimeProjectFixture : IDisposable
         {
             var webApiDirectory = Path.GetDirectoryName(
                 Directory.GetFiles(outputDirectory, "*.WebAPI.csproj", SearchOption.AllDirectories).Single())!;
-            var fake = (await File.ReadAllTextAsync(FakeExternalAuthSource())).Replace("__ProjectName__", ProjectName);
+            var fake = (await File.ReadAllTextAsync(FakeExternalAuthSource()))
+                .Replace("__ProjectName__", ProjectName)
+                .Replace("__MobileRedirectUri__", MobileRedirectUri);
             await File.WriteAllTextAsync(Path.Combine(webApiDirectory, "FakeExternalAuthStartup.cs"), fake);
         }
 

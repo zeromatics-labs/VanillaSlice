@@ -377,6 +377,35 @@ public class ExternalLoginGenerationTests
         Assert.Contains("SemaphoreSlim", store);
     }
 
+    // Ruling R14: every provider registration on both hosts turns a remote failure into a redirect
+    // (back to the app on WebAPI, to the login page's status message on WebPortal), never a 500.
+    [Fact]
+    public async Task Every_provider_handles_remote_failure_on_both_hosts()
+    {
+        var all = Config(ExternalProviders.Google | ExternalProviders.Microsoft | ExternalProviders.Apple);
+        var (portal, api) = await Programs(all);
+
+        Assert.Equal(3, Regex.Matches(api, @"o\.Events\.OnRemoteFailure = remoteFailureToApp;").Count);
+        Assert.Contains("IdentityExternalEndpoints.RemoteFailureToApp(mobileRedirectUri)", api);
+        Assert.Contains("MapExternalIdentityEndpoints(mobileRedirectUri)", api);
+
+        Assert.Equal(3, Regex.Matches(portal, @"o\.Events\.OnRemoteFailure = ExternalRemoteFailure;").Count);
+        Assert.Contains("/Account/ExternalLogin?RemoteError=", portal);
+        Assert.Contains("HandleResponse()", portal);
+
+        var endpoints = TemplateTestFixture.FileContent(await WebApi(all), "Identity/IdentityExternalEndpoints.cs");
+        Assert.Contains("HandleResponse()", endpoints);
+        Assert.Contains("\"remote_failure\"", endpoints);
+        Assert.DoesNotContain("Failure?.Message", endpoints);
+
+        foreach (var single in new[] { ExternalProviders.Google, ExternalProviders.Microsoft, ExternalProviders.Apple })
+        {
+            var (p, a) = await Programs(Config(single));
+            Assert.Single(Regex.Matches(a, "OnRemoteFailure"));
+            Assert.Single(Regex.Matches(p, "OnRemoteFailure"));
+        }
+    }
+
     // Spec §9.3 as refined by Task 7: the fake provider lives only in the test project.
     [Fact]
     public async Task Generated_webapi_has_no_fake_provider_or_test_hooks()
