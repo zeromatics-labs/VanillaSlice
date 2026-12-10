@@ -1,8 +1,12 @@
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
+{{#if (eq IncludeAuthentication "True")}}
 using Microsoft.AspNetCore.Identity;
+{{/if}}
 using Microsoft.EntityFrameworkCore;
 using {{ProjectName}}.Server.Data;
+{{#if (eq IncludeAuthentication "True")}}
 using {{ProjectName}}.Server.Data.Services;
+{{/if}}
 using {{ProjectName}}.Server.DataServices.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -25,11 +29,13 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 {{/if}}
 });
 
+{{#if (eq IncludeAuthentication "True")}}
 builder.Services.AddIdentityApiEndpoints<ApplicationUser>(options =>
     {
         options.SignIn.RequireConfirmedAccount = true;
     })
     .AddEntityFrameworkStores<AppDbContext>();
+{{/if}}
 
 {{#if (eq EmailProvider "Dev")}}
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, DevEmailSender>();
@@ -63,21 +69,25 @@ if (app.Environment.IsDevelopment())
 
     var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-{{#if (eq DatabaseProvider "SqlServer")}}
+{{#if (eq UseShippedMigrations "True")}}
     dbContext.Database.Migrate();
 {{/if}}
-{{#unless (eq DatabaseProvider "SqlServer")}}
-    // No checked-in EF migration ships for this provider; create the schema directly.
+{{#unless (eq UseShippedMigrations "True")}}
+    // No checked-in EF migration matches this configuration; create the schema directly.
     dbContext.Database.EnsureCreated();
 {{/unless}}
 }
 
 app.UseHttpsRedirection();
 
+{{#if (eq IncludeAuthentication "True")}}
 app.UseAuthentication();
+{{/if}}
 app.UseAuthorization();
 
+{{#if (eq IncludeAuthentication "True")}}
 app.MapGroup("/identity").MapIdentityApi<ApplicationUser>();
+{{/if}}
 
 app.MapControllers();
 

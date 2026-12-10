@@ -12,6 +12,8 @@ public class DatabaseProviderTests
         ["AspNetCoreVersion"] = "10.0.0",
         ["NpgsqlVersion"] = "10.0.0",
         ["DatabaseProvider"] = databaseProvider,
+        ["IncludeAuthentication"] = "True",
+        ["UseShippedMigrations"] = databaseProvider == "SqlServer" ? "True" : "False",
     };
 
     private static Dictionary<string, object> ServerDataParams(string databaseProvider = "SqlServer") => new()

@@ -60,6 +60,7 @@ namespace ZKnow.VanillaStudio.Services
                     ["EmailProvider"] = config.EmailProvider.ToString(),
                     ["EmailFromAddress"] = config.EmailFromAddress
                 };
+                foreach (var kv in TemplateParameters.Shared(config)) parameters[kv.Key] = kv.Value;
 
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "WebAPI",

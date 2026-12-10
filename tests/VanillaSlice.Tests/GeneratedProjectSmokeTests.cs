@@ -29,7 +29,16 @@ public class GeneratedProjectSmokeTests
     [Theory]
     [InlineData(UIFramework.Bootstrap)]
     [InlineData(UIFramework.TailwindCSS)]
-    public async Task Generated_project_with_identity_builds(UIFramework uiFramework)
+    public Task Generated_project_with_identity_builds(UIFramework uiFramework) =>
+        AssertGeneratedProjectBuildsAsync(uiFramework, includeAuthentication: true);
+
+    [Theory]
+    [InlineData(UIFramework.Bootstrap)]
+    [InlineData(UIFramework.TailwindCSS)]
+    public Task Generated_project_without_identity_builds(UIFramework uiFramework) =>
+        AssertGeneratedProjectBuildsAsync(uiFramework, includeAuthentication: false);
+
+    private static async Task AssertGeneratedProjectBuildsAsync(UIFramework uiFramework, bool includeAuthentication)
     {
         var outputDirectory = Path.Combine(Path.GetTempPath(), $"vs-smoke-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outputDirectory);
@@ -48,7 +57,7 @@ public class GeneratedProjectSmokeTests
                 // Auto is the only mode that generates WebPortal.Client, which owns the
                 // Routes component App.razor renders. See the note in Task 13.
                 RenderingMode = RenderingMode.Auto,
-                IncludeAuthentication = true,
+                IncludeAuthentication = includeAuthentication,
                 EmailProvider = EmailProvider.Dev,
                 IncludeWebProject = true,
                 IncludeHybridMaui = false,   // requires the MAUI workload
@@ -78,7 +87,7 @@ public class GeneratedProjectSmokeTests
             }
 
             Assert.True(exitCode == 0,
-                $"Generated project ({uiFramework}) failed to build. Output left at: {outputDirectory}{Environment.NewLine}{output}");
+                $"Generated project ({uiFramework}, auth={includeAuthentication}) failed to build. Output left at: {outputDirectory}{Environment.NewLine}{output}");
         }
         finally
         {

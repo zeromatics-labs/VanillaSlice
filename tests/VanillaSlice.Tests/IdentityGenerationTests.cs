@@ -22,6 +22,8 @@ public class IdentityGenerationTests
         ["UserSecretsId"] = "test-secrets-id",
         ["UIFramework"] = uiFramework,
         ["DatabaseProvider"] = databaseProvider,
+        // The checked-in migration matches SqlServer + auth + sample data only.
+        ["UseShippedMigrations"] = includeAuth && databaseProvider == "SqlServer" ? "True" : "False",
         ["EmailProvider"] = "Dev",
         ["EmailFromAddress"] = "noreply@localhost",
     };
@@ -116,6 +118,8 @@ public class IdentityGenerationTests
         ["TargetFramework"] = "net10.0",
         ["AspNetCoreVersion"] = "10.0.0",
         ["DatabaseProvider"] = "SqlServer",
+        ["IncludeAuthentication"] = "True",
+        ["UseShippedMigrations"] = "True",
         ["EmailProvider"] = "Dev",
         ["EmailFromAddress"] = "noreply@localhost",
     };

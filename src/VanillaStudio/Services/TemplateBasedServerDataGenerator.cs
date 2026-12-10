@@ -31,6 +31,7 @@ namespace ZKnow.VanillaStudio.Services
                     ["DatabaseProvider"] = config.DatabaseProvider.ToString(),
                     ["EmailFromAddress"] = config.EmailFromAddress
                 };
+                foreach (var kv in TemplateParameters.Shared(config)) parameters[kv.Key] = kv.Value;
 
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "ServerData", 
@@ -53,9 +54,19 @@ namespace ZKnow.VanillaStudio.Services
         private List<GeneratedFile> FilterFilesByConfiguration(List<GeneratedFile> files, ProjectConfiguration config)
         {
             var filteredFiles = new List<GeneratedFile>();
+            var useShippedMigrations = TemplateParameters.Shared(config)["UseShippedMigrations"] is "True";
 
             foreach (var file in files)
             {
+                // Email senders implement Identity's IEmailSender<ApplicationUser>, which
+                // does not exist without authentication.
+                if (!config.IncludeAuthentication &&
+                    file.RelativePath.Contains("Services/") &&
+                    file.RelativePath.EndsWith("EmailSender.cs"))
+                {
+                    continue;
+                }
+
                 // Always include project file and services
                 if (file.RelativePath.EndsWith(".csproj") ||
                     file.RelativePath.Contains("Services/"))
@@ -67,11 +78,12 @@ namespace ZKnow.VanillaStudio.Services
                 // The checked-in Migrations/ snapshot is hand-authored against SQL Server
                 // column types (nvarchar, etc.) and calls SqlServerModelBuilderExtensions /
                 // SqlServerPropertyBuilderExtensions, which only exist when the SQL Server
-                // EF provider package is referenced. Shipping it for any other provider is
-                // a compile error, so only include it when SqlServer was selected.
+                // EF provider package is referenced. It also contains the Identity tables and
+                // the Product table, so it only matches the SqlServer + auth + sample-data model;
+                // any other configuration would fail to compile or hit "pending model changes".
                 if (file.RelativePath.Contains("Migrations/") || file.RelativePath.Contains("Migrations\\"))
                 {
-                    if (config.DatabaseProvider == DatabaseProvider.SqlServer)
+                    if (useShippedMigrations)
                     {
                         filteredFiles.Add(file);
                     }

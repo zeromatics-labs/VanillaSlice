@@ -1,12 +1,18 @@
+{{#if (eq IncludeAuthentication "True")}}
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
+{{/if}}
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.EntityFrameworkCore;
 using {{ProjectName}}.Server.Data;
 using {{ProjectName}}.Server.DataServices.Extensions;
+{{#if (eq IncludeAuthentication "True")}}
 using {{ProjectName}}.Server.Data.Services;
+{{/if}}
 using {{ProjectName}}.WebPortal.Components;
+{{#if (eq IncludeAuthentication "True")}}
 using {{ProjectName}}.WebPortal.Components.Account;
+{{/if}}
 {{#if (eq UIFramework "FluentUI")}}
 using Microsoft.FluentUI.AspNetCore.Components;
 {{/if}}
@@ -34,6 +40,7 @@ builder.Services.AddMudServices();
 builder.Services.AddRadzenComponents();
 {{/if}}
 
+{{#if (eq IncludeAuthentication "True")}}
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IdentityRedirectManager>();
 builder.Services.AddScoped<AuthenticationStateProvider, IdentityRevalidatingAuthenticationStateProvider>();
@@ -44,6 +51,7 @@ builder.Services.AddAuthentication(options =>
         options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
     })
     .AddIdentityCookies();
+{{/if}}
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection") ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
 builder.Services.AddDbContext<AppDbContext>(options =>
@@ -61,10 +69,12 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 });
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
+{{#if (eq IncludeAuthentication "True")}}
 builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
     .AddEntityFrameworkStores<AppDbContext>()
     .AddSignInManager()
     .AddDefaultTokenProviders();
+{{/if}}
 
 {{#if (eq EmailProvider "Dev")}}
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, DevEmailSender>();
@@ -98,11 +108,11 @@ if (app.Environment.IsDevelopment())
     app.UseMigrationsEndPoint();
     var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-{{#if (eq DatabaseProvider "SqlServer")}}
+{{#if (eq UseShippedMigrations "True")}}
     dbContext.Database.Migrate();
 {{/if}}
-{{#unless (eq DatabaseProvider "SqlServer")}}
-    // No checked-in EF migration ships for this provider; create the schema directly.
+{{#unless (eq UseShippedMigrations "True")}}
+    // No checked-in EF migration matches this configuration; create the schema directly.
     dbContext.Database.EnsureCreated();
 {{/unless}}
 }
@@ -115,7 +125,9 @@ else
 
 app.UseHttpsRedirection();
 
+{{#if (eq IncludeAuthentication "True")}}
 app.UseAuthentication();
+{{/if}}
 app.UseAuthorization();
 
 app.UseAntiforgery();
@@ -128,7 +140,9 @@ app.MapRazorComponents<App>()
         typeof({{ProjectName}}.WebPortal.Client._Imports).Assembly,
         typeof({{ProjectName}}.Razor._Imports).Assembly]);
 
+{{#if (eq IncludeAuthentication "True")}}
 // Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
+{{/if}}
 app.MapControllers();
 app.Run();
