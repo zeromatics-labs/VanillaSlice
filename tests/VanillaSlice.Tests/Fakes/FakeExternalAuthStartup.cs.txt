@@ -1,10 +1,14 @@
-// Test-only. RuntimeIdentityFlowTests copies this file into a generated WebAPI project as
-// FakeExternalAuthStartup.cs (replacing __ProjectName__ and __MobileRedirectUri__) before building it,
-// and activates it with ASPNETCORE_HOSTINGSTARTUPASSEMBLIES={ProjectName}.WebAPI.
-// Generated projects never contain it.
+// Test-only. RuntimeProjectFixture copies this file into a generated project before building it:
+//  - into WebAPI as FakeExternalAuthStartup.cs, activated with ASPNETCORE_HOSTINGSTARTUPASSEMBLIES={ProjectName}.WebAPI;
+//  - into WebPortal, prefixed with "#define VANILLASLICE_FAKE_PORTAL", activated with
+//    ASPNETCORE_HOSTINGSTARTUPASSEMBLIES={ProjectName}.WebPortal.
+// __ProjectName__ and __MobileRedirectUri__ are replaced on copy. Generated projects never contain it.
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
+#if VANILLASLICE_FAKE_PORTAL
+using Microsoft.AspNetCore.Authentication.Google;
+#endif
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -14,7 +18,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using __ProjectName__.Server.DataServices.Identity;
+#if !VANILLASLICE_FAKE_PORTAL
 using __ProjectName__.WebAPI.Identity;
+#endif
 
 [assembly: HostingStartup(typeof(VanillaSliceTestFakes.FakeExternalAuthStartup))]
 
@@ -30,9 +36,17 @@ public sealed class FakeExternalAuthStartup : IHostingStartup
         services.AddAuthentication().AddRemoteScheme<FakeRemoteOptions, FakeExternalAuthHandler>(Scheme, Scheme, o =>
         {
             o.SignInScheme = IdentityConstants.ExternalScheme;
-            // Wired exactly as the generated Program.cs wires Google, Microsoft and Apple.
+#if !VANILLASLICE_FAKE_PORTAL
+            // Wired exactly as the generated WebAPI Program.cs wires Google, Microsoft and Apple.
             o.Events.OnRemoteFailure = IdentityExternalEndpoints.RemoteFailureToApp("__MobileRedirectUri__");
+#endif
         });
+#if VANILLASLICE_FAKE_PORTAL
+        // The generated WebPortal's failure handler is a local function of Program.cs, so borrow the very
+        // delegate Program.cs gave Google: the host must be started with Google keys configured.
+        services.AddOptions<FakeRemoteOptions>(Scheme).Configure<IOptionsMonitor<GoogleOptions>>((o, google) =>
+            o.Events.OnRemoteFailure = google.Get(GoogleDefaults.AuthenticationScheme).Events.OnRemoteFailure);
+#endif
         services.AddOptions<FakeRemoteOptions>(Scheme).Configure<IDataProtectionProvider>((o, dataProtection) =>
             o.StateDataFormat = new PropertiesDataFormat(dataProtection.CreateProtector("VanillaSliceTestFakes.Fake.State")));
         services.AddSingleton<IExternalVerificationOverride, FakeVerificationOverride>();

@@ -72,8 +72,10 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             {
                 withToken.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens.AccessToken);
                 using var response = await api.SendAsync(withToken);
-                Assert.True(response.StatusCode != HttpStatusCode.Unauthorized,
-                    $"POST /api/ProductForm with a bearer token returned 401.{Environment.NewLine}{await response.Content.ReadAsStringAsync()}");
+                // The empty body may fail validation (4xx), but the bearer must get past authorization
+                // and the controller must not fault.
+                Assert.True(response.StatusCode != HttpStatusCode.Unauthorized && (int)response.StatusCode < 500,
+                    $"POST /api/ProductForm with a bearer token returned {(int)response.StatusCode}.{Environment.NewLine}{await response.Content.ReadAsStringAsync()}");
             }
             using (var anonymous = await api.PostAsJsonAsync("api/ProductForm", new { }))
                 await AssertStatusAsync(HttpStatusCode.Unauthorized, anonymous, "POST /api/ProductForm without a token");
@@ -571,6 +573,233 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
         });
     }
 
+    // Ruling R17: an unverified mobile sign-in with no matching account gets an account under the
+    // placeholder {providerKey}@{provider}.invalid, so the claimed address stays free for its owner.
+    [Fact]
+    public async Task External_unverified_email_is_never_the_account_email()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var pkce = Pkce.Create();
+            var flow = await RunExternalFlowAsync(app.Api, "squat@x.test", verified: false, pkce.Challenge);
+            var tokens = await ExchangeForTokensAsync(api, flow.Code, pkce.Verifier);
+            Assert.Equal("fake-squat-x.test@fake.invalid", await ManageInfoEmailAsync(api, tokens.AccessToken));
+
+            // The address's owner can still register and confirm it.
+            await RegisterAndConfirmAsync(app.Api, api, "squat@x.test");
+        });
+    }
+
+    // ---- Web external sign-in (spec §5.3, ExternalLogin.razor scaffold patch) --------------------
+    //
+    // The WebPortal host runs with the same fake provider (FakeExternalAuthPortalEnvironment). The flow
+    // starts where the login page's provider button posts: POST /Account/PerformExternalLogin.
+
+    private const string WebConflictCopy = "An account with this email already exists.";
+
+    [Fact]
+    public async Task Web_external_verified_new_email_signs_in()
+    {
+        await using var app = await StartWebExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            var cookies = new CookieContainer();
+            using var web = NewClient(app.Portal.BaseAddress, cookies);
+
+            var flow = await RunWebExternalFlowAsync(web, "web-new@x.test", verified: true);
+            Assert.Equal(HttpStatusCode.OK, flow.Status);
+            Assert.Equal("/Account/Manage", flow.FinalPath);
+            Assert.DoesNotContain(flow.Locations, l => l.Contains("LoginWith2fa", StringComparison.OrdinalIgnoreCase));
+
+            using var manage = await web.GetAsync("Account/Manage");
+            await AssertStatusAsync(HttpStatusCode.OK, manage, "GET /Account/Manage after a verified external sign-in");
+        });
+    }
+
+    [Fact]
+    public async Task Web_external_unverified_email_of_existing_account_conflicts_without_linking()
+    {
+        await using var app = await StartWebExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            await RegisterAndConfirmAsync(app.Api, api, "web-owner@x.test");
+
+            // Twice: had the first attempt linked the login, the second would sign in (rule 1).
+            for (var attempt = 1; attempt <= 2; attempt++)
+            {
+                var cookies = new CookieContainer();
+                using var web = NewClient(app.Portal.BaseAddress, cookies);
+                var flow = await RunWebExternalFlowAsync(web, "web-owner@x.test", verified: false);
+
+                Assert.Equal(HttpStatusCode.OK, flow.Status);
+                Assert.Equal("/Account/ExternalLogin", flow.FinalPath);
+                Assert.Contains(WebConflictCopy, flow.Body);
+                Assert.DoesNotContain("Associate your", flow.Body);
+                await AssertNotSignedInAsync(web, $"attempt {attempt}");
+            }
+        });
+    }
+
+    // R13: a verified email must not auto-link a confirmed account that has two-factor on.
+    [Fact]
+    public async Task Web_external_verified_email_of_two_factor_account_conflicts()
+    {
+        await using var app = await StartWebExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            await RegisterAndConfirmAsync(app.Api, api, "web-tfa@x.test");
+            await EnableTwoFactorAsync(api, (await LoginForTokensAsync(api, "web-tfa@x.test")).AccessToken);
+
+            var cookies = new CookieContainer();
+            using var web = NewClient(app.Portal.BaseAddress, cookies);
+            var flow = await RunWebExternalFlowAsync(web, "web-tfa@x.test", verified: true);
+
+            Assert.Equal(HttpStatusCode.OK, flow.Status);
+            Assert.Equal("/Account/ExternalLogin", flow.FinalPath);
+            Assert.Contains(WebConflictCopy, flow.Body);
+            await AssertNotSignedInAsync(web, "after the conflict");
+        });
+    }
+
+    // R18: a login linked BEFORE its owner turned two-factor on must not skip the second factor later.
+    [Fact]
+    public async Task Web_external_linked_login_requires_two_factor_once_enabled()
+    {
+        await using var app = await StartWebExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            const string email = "web-linked-tfa@x.test";
+            using var api = NewClient(app.Api.BaseAddress);
+            await RegisterAndConfirmAsync(app.Api, api, email);
+
+            // 1. Link: a verified email matching an account without 2FA links (rule 2) and signs in.
+            using (var first = NewClient(app.Portal.BaseAddress, new CookieContainer()))
+            {
+                var linked = await RunWebExternalFlowAsync(first, email, verified: true);
+                Assert.Equal("/Account/Manage", linked.FinalPath);
+            }
+
+            // 2. The owner turns on two-factor.
+            var sharedKey = await EnableTwoFactorAsync(api, (await LoginForTokensAsync(api, email)).AccessToken);
+
+            // 3. The already-linked login now stops at the second factor instead of signing in.
+            var cookies = new CookieContainer();
+            using var web = NewClient(app.Portal.BaseAddress, cookies);
+            var flow = await RunWebExternalFlowAsync(web, email, verified: true);
+            Assert.Equal(HttpStatusCode.OK, flow.Status);
+            Assert.Equal("/Account/LoginWith2fa", flow.FinalPath);
+            Assert.Contains("Two-factor authentication", flow.Body);
+            await AssertNotSignedInAsync(web, "before the second factor");
+
+            // 4. The second factor completes the sign-in and lands on the original ReturnUrl.
+            using (var twoFactor = await SubmitFormAsync(web, flow.FinalPathAndQuery.TrimStart('/'), HasInput("Input.TwoFactorCode"), new()
+                   {
+                       // Next time step: a code the earlier enable call did not use.
+                       ["Input.TwoFactorCode"] = Totp(sharedKey, DateTimeOffset.UtcNow.AddSeconds(30)),
+                   }))
+            {
+                await AssertStatusAsync(HttpStatusCode.Redirect, twoFactor, "POST /Account/LoginWith2fa");
+                Assert.EndsWith("Account/Manage", twoFactor.Headers.Location?.OriginalString ?? "");
+            }
+
+            using var manage = await web.GetAsync("Account/Manage");
+            await AssertStatusAsync(HttpStatusCode.OK, manage, "GET /Account/Manage after the second factor");
+        });
+    }
+
+    // R14 (web): a provider-side failure lands on the login page with a message, never a 500.
+    [Fact]
+    public async Task Web_external_remote_failure_returns_to_login_with_message()
+    {
+        await using var app = await StartWebExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            var cookies = new CookieContainer();
+            using var web = NewClient(app.Portal.BaseAddress, cookies);
+            var flow = await RunWebExternalFlowAsync(web, "web-fail@x.test", verified: true, fail: true);
+
+            Assert.Equal(HttpStatusCode.OK, flow.Status);
+            Assert.Equal("/Account/Login", flow.FinalPath);
+            Assert.Contains(flow.Locations, l => l.Contains("/signin-fake", StringComparison.Ordinal));
+            Assert.Contains(flow.Locations, l => l.Contains("Account/ExternalLogin?RemoteError=", StringComparison.Ordinal));
+            Assert.Contains("Error from external provider: Sign-in was cancelled or could not be completed.", flow.Body);
+            Assert.DoesNotContain("reported an error", flow.Body);
+            await AssertNotSignedInAsync(web, "after a remote failure");
+
+            var output = await WaitForOutputAsync(app.Portal, o => o.Contains("(remote_failure)", StringComparison.Ordinal));
+            Assert.Contains("External sign-in failed at the provider (remote_failure) for provider Fake.", output);
+        });
+    }
+
+    private async Task<RunningApp> StartWebExternalAppAsync()
+    {
+        var project = await _projects.GetAsync(DotNetVersion.Net11, DatabaseProvider.SQLite, includeAuthentication: true,
+            ExternalProviders.Google, withFakeExternalAuth: true);
+        return await RunningApp.StartAsync(project, DatabaseProvider.SQLite,
+            portalOnlyEnvironment: RuntimeProjectFixture.FakeExternalAuthPortalEnvironment);
+    }
+
+    private sealed record WebExternalFlow(IReadOnlyList<string> Locations, HttpStatusCode Status, string FinalPath,
+        string FinalPathAndQuery, string Body);
+
+    /// <summary>
+    /// Plays the browser on the portal: GET the login page (ReturnUrl=Account/Manage), post its external
+    /// login form for the Fake provider (the fake reads fake_* from the query), then follow redirects -
+    /// every hop must be a 302 - to the first page that answers. Returns every Location seen.
+    /// </summary>
+    private static async Task<WebExternalFlow> RunWebExternalFlowAsync(HttpClient web, string email, bool verified, bool fail = false)
+    {
+        string loginPage;
+        using (var get = await web.GetAsync("Account/Login?ReturnUrl=Account%2FManage"))
+            loginPage = await AssertStatusAsync(HttpStatusCode.OK, get, "GET /Account/Login");
+
+        var fields = ReadForm(loginPage, HasAction("Account/PerformExternalLogin"), "the external login form on /Account/Login", out var action);
+        Assert.Contains("value=\"Fake\"", loginPage);
+        fields["provider"] = "Fake";
+        var fakeQuery = $"?fake_email={Uri.EscapeDataString(email)}&fake_verified={(verified ? "true" : "false")}" + (fail ? "&fake_fail=1" : "");
+
+        var locations = new List<string>();
+        var response = await web.PostAsync((action ?? "Account/PerformExternalLogin") + fakeQuery, new FormUrlEncodedContent(fields));
+        var current = new Uri(web.BaseAddress!, "Account/PerformExternalLogin");
+        try
+        {
+            for (var hop = 0; hop < 10; hop++)
+            {
+                if (response.StatusCode != HttpStatusCode.Redirect)
+                {
+                    var status = response.StatusCode;
+                    var body = await response.Content.ReadAsStringAsync();
+                    Assert.True((int)status < 500, $"{current.PathAndQuery} answered {(int)status}.{Environment.NewLine}{Truncate(body, 4000)}");
+                    return new WebExternalFlow(locations, status, current.AbsolutePath, current.PathAndQuery, body);
+                }
+
+                var location = response.Headers.Location!;
+                locations.Add(location.OriginalString);
+                current = location.IsAbsoluteUri ? location : new Uri(current, location);
+                Assert.Equal(web.BaseAddress!.Authority, current.Authority);
+                response.Dispose();
+                response = await web.GetAsync(current);
+            }
+        }
+        finally
+        {
+            response.Dispose();
+        }
+
+        throw new XunitException($"The web external sign-in did not settle within 10 hops: {string.Join(" -> ", locations)}");
+    }
+
+    private static async Task AssertNotSignedInAsync(HttpClient web, string when)
+    {
+        using var manage = await web.GetAsync("Account/Manage");
+        await AssertStatusAsync(HttpStatusCode.Redirect, manage, $"GET /Account/Manage {when} (must not be signed in)");
+        Assert.Contains("Account/Login", manage.Headers.Location?.OriginalString ?? "");
+    }
+
     private async Task<RunningApp> StartExternalAppAsync()
     {
         var project = await _projects.GetAsync(DotNetVersion.Net11, DatabaseProvider.SQLite, includeAuthentication: true,
@@ -690,8 +919,11 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             await AssertStatusAsync(HttpStatusCode.OK, confirm, "GET confirmation link");
     }
 
-    /// <summary>Turns on authenticator 2FA through the bearer manage API (shared key, then a TOTP code).</summary>
-    private static async Task EnableTwoFactorAsync(HttpClient api, string accessToken)
+    /// <summary>
+    /// Turns on authenticator 2FA through the bearer manage API (shared key, then a TOTP code).
+    /// Returns the shared key, for computing later codes.
+    /// </summary>
+    private static async Task<string> EnableTwoFactorAsync(HttpClient api, string accessToken)
     {
         async Task<JsonDocument> PostTwoFactorAsync(object body)
         {
@@ -707,6 +939,7 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
 
         using var enabled = await PostTwoFactorAsync(new { enable = true, twoFactorCode = Totp(sharedKey, DateTimeOffset.UtcNow) });
         Assert.True(enabled.RootElement.GetProperty("isTwoFactorEnabled").GetBoolean(), "2FA was not enabled.");
+        return sharedKey;
     }
 
     /// <summary>RFC 6238 TOTP (SHA-1, 30 s, 6 digits) over a base32 key, as authenticator apps compute it.</summary>
@@ -979,7 +1212,8 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
         public GeneratedAppHost Portal { get; private set; } = null!;
 
         public static async Task<RunningApp> StartAsync(BuiltProject project, DatabaseProvider databaseProvider,
-            IReadOnlyDictionary<string, string>? extraEnvironment = null, bool apiOnly = false)
+            IReadOnlyDictionary<string, string>? extraEnvironment = null, bool apiOnly = false,
+            IReadOnlyDictionary<string, string>? portalOnlyEnvironment = null)
         {
             var dataDirectory = Path.Combine(Path.GetTempPath(), $"vs-rt-data-{Guid.NewGuid():N}");
             Directory.CreateDirectory(dataDirectory);
@@ -997,7 +1231,12 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             {
                 app.Api = await GeneratedAppHost.StartAsync(project.WebApiDirectory, GeneratedAppHost.FreeLoopbackUrl(), env, startup.Token);
                 if (!apiOnly)
-                    app.Portal = await GeneratedAppHost.StartAsync(project.WebPortalDirectory, GeneratedAppHost.FreeLoopbackUrl(), env, startup.Token);
+                {
+                    var portalEnv = new Dictionary<string, string>(env);
+                    foreach (var (key, value) in portalOnlyEnvironment ?? new Dictionary<string, string>())
+                        portalEnv[key] = value;
+                    app.Portal = await GeneratedAppHost.StartAsync(project.WebPortalDirectory, GeneratedAppHost.FreeLoopbackUrl(), portalEnv, startup.Token);
+                }
                 return app;
             }
             catch
@@ -1054,8 +1293,9 @@ public sealed class RuntimeProjectFixture : IDisposable
 
     /// <summary>
     /// <paramref name="withFakeExternalAuth"/> copies Fakes/FakeExternalAuthStartup.cs.txt into the
-    /// generated WebAPI project before the build (a separate cache entry, so other tests' builds never
-    /// contain it). The host loads it only when started with <see cref="FakeExternalAuthEnvironment"/>.
+    /// generated WebAPI and WebPortal projects before the build (a separate cache entry, so other tests'
+    /// builds never contain it). Each host loads it only when started with
+    /// <see cref="FakeExternalAuthEnvironment"/> or <see cref="FakeExternalAuthPortalEnvironment"/>.
     /// </summary>
     public Task<BuiltProject> GetAsync(DotNetVersion dotNetVersion, DatabaseProvider databaseProvider, bool includeAuthentication,
         ExternalProviders externalProviders = ExternalProviders.None, bool withFakeExternalAuth = false) =>
@@ -1071,6 +1311,18 @@ public sealed class RuntimeProjectFixture : IDisposable
     public static IReadOnlyDictionary<string, string> FakeExternalAuthEnvironment { get; } = new Dictionary<string, string>
     {
         ["ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"] = $"{ProjectName}.WebAPI",
+    };
+
+    /// <summary>
+    /// Environment that activates the injected fake provider in the WebPortal host. Google keys are
+    /// configured too: the portal fake borrows the OnRemoteFailure handler the generated Program.cs gives
+    /// Google (a local function there), so remote failures run the generated code.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string> FakeExternalAuthPortalEnvironment { get; } = new Dictionary<string, string>
+    {
+        ["ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"] = $"{ProjectName}.WebPortal",
+        ["Authentication__Google__ClientId"] = "fake-test-client-id",
+        ["Authentication__Google__ClientSecret"] = "fake-test-client-secret",
     };
 
     private static string FakeExternalAuthSource()
@@ -1114,6 +1366,11 @@ public sealed class RuntimeProjectFixture : IDisposable
                 .Replace("__ProjectName__", ProjectName)
                 .Replace("__MobileRedirectUri__", MobileRedirectUri);
             await File.WriteAllTextAsync(Path.Combine(webApiDirectory, "FakeExternalAuthStartup.cs"), fake);
+
+            var webPortalDirectory = Path.GetDirectoryName(
+                Directory.GetFiles(outputDirectory, "*.WebPortal.csproj", SearchOption.AllDirectories).Single())!;
+            await File.WriteAllTextAsync(Path.Combine(webPortalDirectory, "FakeExternalAuthStartup.cs"),
+                "#define VANILLASLICE_FAKE_PORTAL" + Environment.NewLine + fake);
         }
 
         var solution = Directory.GetFiles(outputDirectory, "*.sln", SearchOption.TopDirectoryOnly).Single();
