@@ -28,12 +28,14 @@ public class GeneratedProjectSmokeTests
 {
     [Theory]
     [InlineData(UIFramework.Bootstrap)]
+    [InlineData(UIFramework.FluentUI)]
     [InlineData(UIFramework.TailwindCSS)]
     public Task Generated_project_with_identity_builds(UIFramework uiFramework) =>
         AssertGeneratedProjectBuildsAsync(uiFramework, includeAuthentication: true);
 
     [Theory]
     [InlineData(UIFramework.Bootstrap)]
+    [InlineData(UIFramework.FluentUI)]
     [InlineData(UIFramework.TailwindCSS)]
     public Task Generated_project_without_identity_builds(UIFramework uiFramework) =>
         AssertGeneratedProjectBuildsAsync(uiFramework, includeAuthentication: false);

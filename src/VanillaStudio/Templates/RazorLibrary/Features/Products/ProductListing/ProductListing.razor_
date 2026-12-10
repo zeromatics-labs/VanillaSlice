@@ -215,7 +215,7 @@
 
                 <!-- Table View -->
                 <If Condition="!isCardView">
-                    <FluentDataGrid Items="@Items.AsQueryable()" TGridItem="@{{ProjectName}}.Razor.Features.Products.ProductListing.ProductListingViewModel" Class="data-table">
+                    <FluentDataGrid Items="@Items.AsQueryable()" TGridItem="{{ProjectName}}.ClientShared.Features.Products.ProductListingViewModel" Class="data-table">
                         <PropertyColumn Property="@(item => item.Name)" Title="Name" Sortable="true" />
                         <PropertyColumn Property="@(item => item.Price.ToString("C"))" Title="Price" Sortable="true" />
                         <PropertyColumn Property="@(item => item.Description)" Title="Description" />
@@ -682,7 +682,19 @@
     {{/if}}
 
     {{#if (eq UIFramework "FluentUI")}}
-   
+    private bool isCardView = true;
+
+    private void ToggleView(bool cardView)
+    {
+        isCardView = cardView;
+        StateHasChanged();
+    }
+
+    private Task DeleteProduct(string id)
+    {
+        // Implement delete logic here
+        return Task.CompletedTask;
+    }
 
     private Appearance GetFluentStatusAppearance({{ProjectName}}.Common.Enums.ProductStatus status)
     {
