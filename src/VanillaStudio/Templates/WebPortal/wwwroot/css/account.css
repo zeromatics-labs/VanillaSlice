@@ -230,7 +230,7 @@
 .account-pages hr {
     margin: 1rem 0;
     border: 0;
-    border-top: var(--stroke-width, 1px) solid var(--neutral-stroke-divider-rest, #d1d1d1);
+    border-top: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-divider-rest, #d1d1d1);
 }
 .account-pages a {
     color: var(--accent-foreground-rest);
@@ -284,7 +284,7 @@
     padding: 0.5rem 0.75rem;
     color: var(--neutral-foreground-rest);
     background: var(--neutral-fill-secondary-rest);
-    border: var(--stroke-width, 1px) solid var(--neutral-stroke-rest, #8a8a8a);
+    border: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-rest, #8a8a8a);
     border-radius: calc(var(--control-corner-radius, 4) * 1px);
     font: inherit;
 }
@@ -334,7 +334,7 @@
     padding: 0.5rem 1rem;
     color: var(--neutral-foreground-rest);
     background: var(--neutral-fill-secondary-rest);
-    border: var(--stroke-width, 1px) solid var(--neutral-stroke-rest, #8a8a8a);
+    border: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-rest, #8a8a8a);
     border-radius: calc(var(--control-corner-radius, 4) * 1px);
     font: inherit;
     cursor: pointer;
@@ -384,7 +384,7 @@
 .account-pages .alert {
     margin-bottom: 1rem;
     padding: 0.75rem 1rem;
-    border: var(--stroke-width, 1px) solid var(--neutral-stroke-rest, #8a8a8a);
+    border: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-rest, #8a8a8a);
     border-left-width: 4px;
     border-radius: calc(var(--control-corner-radius, 4) * 1px);
     background: var(--neutral-layer-2);
@@ -481,7 +481,7 @@
 .account-pages .table th,
 .account-pages .table td {
     padding: 0.5rem 0.75rem;
-    border-bottom: var(--stroke-width, 1px) solid var(--neutral-stroke-divider-rest, #d1d1d1);
+    border-bottom: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-divider-rest, #d1d1d1);
 }
 .account-pages .recovery-code {
     font-family: ui-monospace, Consolas, monospace;
