@@ -164,7 +164,7 @@ public static class IdentityExternalEndpoints
                     var code = await codes.IssueAsync(user.Id, challenge!);
                     log.LogInformation("Mobile external sign-in issued a one-time code for user {UserId} ({Provider}).",
                         user.Id, info.LoginProvider);
-                    return Results.Redirect(QueryHelpers.AddQueryString(allowedRedirectUri, "code", code));
+                    return RedirectToApp(QueryHelpers.AddQueryString(allowedRedirectUri, "code", code));
 
                 case ExternalLinkResult.Conflict:
                     return RedirectWithError("account_exists", "account_exists");
@@ -177,7 +177,15 @@ public static class IdentityExternalEndpoints
             IResult RedirectWithError(string error, string reason)
             {
                 log.LogWarning("Mobile external sign-in ended with {Error} ({Reason}).", error, reason);
-                return Results.Redirect(QueryHelpers.AddQueryString(allowedRedirectUri, "error", error));
+                return RedirectToApp(QueryHelpers.AddQueryString(allowedRedirectUri, "error", error));
+            }
+
+            // Not Results.Redirect: RedirectHttpResult logs its destination at Information, and this
+            // destination carries the one-time code. HttpResponse.Redirect logs nothing.
+            IResult RedirectToApp(string destination)
+            {
+                context.Response.Redirect(destination);
+                return Results.Empty;
             }
         }).AllowAnonymous().WithName(CallbackEndpointName);
 

@@ -372,6 +372,10 @@ public class ExternalLoginGenerationTests
         Assert.Contains("SignOutAsync(IdentityConstants.ExternalScheme)", endpoints);
         Assert.Contains("StringComparison.Ordinal", endpoints);
         Assert.Contains("GetExternalAuthenticationSchemesAsync", endpoints);
+        // RedirectHttpResult logs its destination at Information; the callback's destination carries the
+        // one-time code, so it must redirect through HttpResponse directly.
+        Assert.DoesNotContain("Results.Redirect(", endpoints);
+        Assert.DoesNotContain("TypedResults.Redirect(", endpoints);
         Assert.Contains("RandomNumberGenerator", store);
         Assert.Contains("TimeSpan.FromSeconds(60)", store);
         Assert.Contains("SemaphoreSlim", store);

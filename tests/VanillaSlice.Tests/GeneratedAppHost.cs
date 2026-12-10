@@ -15,7 +15,8 @@ namespace VanillaSlice.Tests;
 public sealed class GeneratedAppHost : IAsyncDisposable
 {
     private static readonly TimeSpan StartupTimeout = TimeSpan.FromSeconds(60);
-    private const int MaxCapturedChars = 64 * 1024;
+    // Large enough for a Trace-level test run: "no secret in the log" checks must see the whole log.
+    private const int MaxCapturedChars = 8 * 1024 * 1024;
 
     private readonly Process _process;
     private readonly StringBuilder _output = new();

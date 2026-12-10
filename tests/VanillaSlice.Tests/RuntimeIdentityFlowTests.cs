@@ -260,12 +260,33 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             var tokens = await ExchangeForTokensAsync(api, code, pkce.Verifier);
             Assert.Equal("happy@x.test", await ManageInfoEmailAsync(api, tokens.AccessToken));
 
-            // Nothing secret reaches the host's log: not the tokens, not the one-time code.
-            var output = app.Api.Output;
+            // Nothing secret reaches the host's log: not the tokens, not the one-time code. The host runs
+            // with every category at Trace (StartExternalAppAsync), so a framework component that logs a
+            // redirect destination or a response would show up here. Console logging is asynchronous and
+            // ordered: wait until the line for the last request has been written, so every earlier line
+            // (the callback's redirect included) is already captured.
+            var output = await WaitForOutputAsync(app.Api, o =>
+                o.Contains("issued a one-time code", StringComparison.Ordinal) &&
+                Regex.IsMatch(o, @"Request finished [^\r\n]*/identity/manage/info"));
+            Assert.Contains("Request finished", output); // the Trace/Information pipeline is really on
             Assert.DoesNotContain(tokens.AccessToken, output);
             Assert.DoesNotContain(tokens.RefreshToken, output);
             Assert.DoesNotContain(code, output);
+            Assert.DoesNotContain(Uri.EscapeDataString(code), output);
         });
+    }
+
+    /// <summary>Polls the host's captured output until <paramref name="ready"/> holds (10 s max).</summary>
+    private static async Task<string> WaitForOutputAsync(GeneratedAppHost host, Func<string, bool> ready)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var output = host.Output;
+            if (ready(output)) return output;
+            await Task.Delay(100);
+        }
+
+        throw new XunitException("The host never logged the expected marker lines within 10 s.");
     }
 
     [Fact]
@@ -554,8 +575,14 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
     {
         var project = await _projects.GetAsync(DotNetVersion.Net11, DatabaseProvider.SQLite, includeAuthentication: true,
             ExternalProviders.Google, withFakeExternalAuth: true);
-        return await RunningApp.StartAsync(project, DatabaseProvider.SQLite,
-            RuntimeProjectFixture.FakeExternalAuthEnvironment, apiOnly: true);
+        // Most verbose logging everywhere, so the "no secret in a log line" checks see what a production
+        // host would emit (the generated appsettings.Development.json quiets Microsoft.AspNetCore to Warning).
+        var env = new Dictionary<string, string>(RuntimeProjectFixture.FakeExternalAuthEnvironment)
+        {
+            ["Logging__LogLevel__Default"] = "Trace",
+            ["Logging__LogLevel__Microsoft.AspNetCore"] = "Trace",
+        };
+        return await RunningApp.StartAsync(project, DatabaseProvider.SQLite, env, apiOnly: true);
     }
 
     private static string StartUrl(string provider, string redirectUri, string challenge, string email, bool verified,
@@ -991,8 +1018,15 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             {
                 throw new XunitException(
                     $"{ex.Message}{Environment.NewLine}" +
-                    $"----- WebAPI output -----{Environment.NewLine}{Api?.Output}{Environment.NewLine}" +
-                    $"----- WebPortal output -----{Environment.NewLine}{Portal?.Output}", ex);
+                    $"----- WebAPI output -----{Environment.NewLine}{Tail(Api?.Output)}{Environment.NewLine}" +
+                    $"----- WebPortal output -----{Environment.NewLine}{Tail(Portal?.Output)}", ex);
+            }
+
+            static string Tail(string? output)
+            {
+                const int max = 64 * 1024;
+                if (output is null || output.Length <= max) return output ?? "";
+                return $"[... {output.Length - max} earlier chars]" + output[^max..];
             }
         }
 
