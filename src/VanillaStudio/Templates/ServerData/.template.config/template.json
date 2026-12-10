@@ -25,7 +25,7 @@
     "TargetFramework": {
       "type": "parameter",
       "datatype": "string",
-      "defaultValue": "net9.0",
+      "defaultValue": "net10.0",
       "replaces": "{{TargetFramework}}",
       "description": "The target framework for the project"
     },

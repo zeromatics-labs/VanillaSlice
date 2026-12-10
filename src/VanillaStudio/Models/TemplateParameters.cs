@@ -20,6 +20,8 @@ namespace ZKnow.VanillaStudio.Models
             {
                 ["IncludeAuthentication"] = c.IncludeAuthentication ? "True" : "False",
                 ["UseShippedMigrations"] = useShippedMigrations ? "True" : "False",
+                ["CommunityToolkitMauiVersion"] = c.CommunityToolkitMauiVersion,
+                ["AppleAuthVersion"] = c.AppleAuthVersion,
                 ["DatabaseProvider"] = c.DatabaseProvider.ToString(),
                 // Email senders only exist with authentication; "None" keeps the template engine
                 // from emitting registrations (templates cannot nest an auth check around them).

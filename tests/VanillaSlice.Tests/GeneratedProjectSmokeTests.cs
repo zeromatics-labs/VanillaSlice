@@ -7,8 +7,8 @@ namespace VanillaSlice.Tests;
 /// Generates a real project and builds it. Guards the claim that the wizard's
 /// "Authentication ✅" actually produces a compiling, runnable application.
 ///
-/// SQLite and .NET 10 are deliberate: no external database server is required,
-/// and no .NET 9 runtime is assumed to be installed. RenderingMode.Auto is
+/// SQLite is deliberate: no external database server is required;
+/// the .NET 10 and 11 SDKs are both assumed installed. RenderingMode.Auto is
 /// deliberate too: it is the only mode that generates WebPortal.Client, which
 /// owns the Routes component App.razor renders.
 ///
@@ -27,20 +27,23 @@ namespace VanillaSlice.Tests;
 public class GeneratedProjectSmokeTests
 {
     [Theory]
-    [InlineData(UIFramework.Bootstrap)]
-    [InlineData(UIFramework.FluentUI)]
-    [InlineData(UIFramework.TailwindCSS)]
-    public Task Generated_project_with_identity_builds(UIFramework uiFramework) =>
-        AssertGeneratedProjectBuildsAsync(uiFramework, includeAuthentication: true);
+    [InlineData(DotNetVersion.Net10, UIFramework.Bootstrap)]
+    [InlineData(DotNetVersion.Net10, UIFramework.FluentUI)]
+    [InlineData(DotNetVersion.Net10, UIFramework.TailwindCSS)]
+    [InlineData(DotNetVersion.Net11, UIFramework.Bootstrap)]
+    [InlineData(DotNetVersion.Net11, UIFramework.FluentUI)]
+    [InlineData(DotNetVersion.Net11, UIFramework.TailwindCSS)]
+    public Task Generated_project_with_identity_builds(DotNetVersion dotNetVersion, UIFramework uiFramework) =>
+        AssertGeneratedProjectBuildsAsync(dotNetVersion, uiFramework, includeAuthentication: true);
 
     [Theory]
     [InlineData(UIFramework.Bootstrap)]
     [InlineData(UIFramework.FluentUI)]
     [InlineData(UIFramework.TailwindCSS)]
     public Task Generated_project_without_identity_builds(UIFramework uiFramework) =>
-        AssertGeneratedProjectBuildsAsync(uiFramework, includeAuthentication: false);
+        AssertGeneratedProjectBuildsAsync(DotNetVersion.Net11, uiFramework, includeAuthentication: false);
 
-    private static async Task AssertGeneratedProjectBuildsAsync(UIFramework uiFramework, bool includeAuthentication)
+    private static async Task AssertGeneratedProjectBuildsAsync(DotNetVersion dotNetVersion, UIFramework uiFramework, bool includeAuthentication)
     {
         var outputDirectory = Path.Combine(Path.GetTempPath(), $"vs-smoke-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outputDirectory);
@@ -53,7 +56,7 @@ public class GeneratedProjectSmokeTests
                 ProjectName = "SmokeTest",
                 RootNamespace = "SmokeTest",
                 OutputDirectory = outputDirectory,
-                DotNetVersion = DotNetVersion.Net10,
+                DotNetVersion = dotNetVersion,
                 DatabaseProvider = DatabaseProvider.SQLite,
                 UIFramework = uiFramework,
                 // Auto is the only mode that generates WebPortal.Client, which owns the
@@ -89,7 +92,7 @@ public class GeneratedProjectSmokeTests
             }
 
             Assert.True(exitCode == 0,
-                $"Generated project ({uiFramework}, auth={includeAuthentication}) failed to build. Output left at: {outputDirectory}{Environment.NewLine}{output}");
+                $"Generated project ({uiFramework}, auth={includeAuthentication}) failed to build on {dotNetVersion}. Output left at: {outputDirectory}{Environment.NewLine}{output}");
         }
         finally
         {

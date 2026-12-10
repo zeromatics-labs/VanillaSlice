@@ -55,6 +55,14 @@ namespace ZKnow.VanillaStudio.Services
         {
             var result = new ProjectGenerationResult();
 
+            if (!DotNetVersionProfiles.TryGet(config.DotNetVersion, out _))
+            {
+                result.Success = false;
+                result.Message = DotNetVersionProfiles.UnsupportedVersionMessage;
+                result.Errors.Add(result.Message);
+                return result;
+            }
+
             try
             {
                 _logger.LogInformation("🚀 ENHANCED PROJECT GENERATION STARTED for {ProjectName}", config.ProjectName);

@@ -65,37 +65,30 @@ namespace ZKnow.VanillaStudio.Models
         public bool IncludeDockerSupport { get; set; } = false;
         public bool IncludeTestProjects { get; set; } = false;
 
-        // Computed version strings derived from DotNetVersion
-        public string TargetFramework       => DotNetVersion == DotNetVersion.Net9 ? "net9.0"  : "net10.0";
-        public string AspNetCoreVersion     => DotNetVersion == DotNetVersion.Net9 ? "9.0.8"   : "10.0.0";
-        // Npgsql does not track ASP.NET Core patch numbers; 9.0.8 was never published for net9.0.
-        public string NpgsqlVersion         => DotNetVersion == DotNetVersion.Net9 ? "9.0.4"   : "10.0.0";
-        public string MauiVersion           => DotNetVersion == DotNetVersion.Net9 ? "9.0.10"  : "10.0.0";
-        public string MauiTargetFrameworks  => DotNetVersion == DotNetVersion.Net9
-            ? "net9.0-android;net9.0-ios;net9.0-maccatalyst"
-            : "net10.0-android;net10.0-ios;net10.0-maccatalyst";
-        public string MauiWindowsTarget     => DotNetVersion == DotNetVersion.Net9
-            ? "net9.0-windows10.0.19041.0"
-            : "net10.0-windows10.0.19041.0";
+        // Computed version strings, all delegated to the selected .NET version profile.
+        // An unsupported value (e.g. the removed .NET 9) falls back to the default profile here;
+        // GenerateProjectAsync rejects it before anything is generated.
+        private DotNetVersionProfile Profile =>
+            DotNetVersionProfiles.TryGet(DotNetVersion, out var p) ? p : DotNetVersionProfiles.All[0];
 
-        // Aspire versioning: 9.x targets .NET 9, 13.x targets .NET 10 (independent versioning scheme)
-        public string AspireVersion => DotNetVersion == DotNetVersion.Net9 ? "9.3.1" : "13.0.0";
+        public string TargetFramework             => Profile.TargetFramework;
+        public string AspNetCoreVersion           => Profile.AspNetCoreVersion;
+        public string NpgsqlVersion               => Profile.NpgsqlVersion;
+        public string MauiVersion                 => Profile.MauiVersion;
+        public string CommunityToolkitMauiVersion => Profile.CommunityToolkitMauiVersion;
+        public string AppleAuthVersion            => Profile.AppleAuthVersion;
+        public string MauiTargetFrameworks        =>
+            $"{TargetFramework}-android;{TargetFramework}-ios;{TargetFramework}-maccatalyst";
+        public string MauiWindowsTarget           => $"{TargetFramework}-windows10.0.19041.0";
 
-        // ServiceDefaults package versions — Microsoft.Extensions follows .NET versioning; OTel is independent
-        public string ResiliencePackageVersion      => DotNetVersion == DotNetVersion.Net9 ? "9.4.0"  : "10.0.0";
-        public string ServiceDiscoveryVersion       => DotNetVersion == DotNetVersion.Net9 ? "9.3.1"  : "10.0.0";
-        public string OpenTelemetryVersion          => "1.12.0";
+        // Aspire versions independently of .NET; the SDK attribute on <Project> pulls in the hosting package.
+        public string AspireVersion               => Profile.AspireSdkVersion;
+        public string ResiliencePackageVersion    => Profile.ResiliencePackageVersion;
+        public string ServiceDiscoveryVersion     => Profile.ServiceDiscoveryVersion;
+        public string OpenTelemetryVersion        => Profile.OpenTelemetryVersion;
 
-        // AppHost csproj SDK section differs between Aspire 9.x and 13.x.
-        // Net9: two-element format (Microsoft.NET.Sdk base + Aspire SDK element).
-        // Net10/Aspire13: single SDK attribute on <Project> tag; hosting package auto-included by SDK.
-        public string AspireProjectOpenTag => DotNetVersion == DotNetVersion.Net9
-            ? "<Project Sdk=\"Microsoft.NET.Sdk\">\r\n\r\n  <Sdk Name=\"Aspire.AppHost.Sdk\" Version=\"9.3.1\" />"
-            : "<Project Sdk=\"Aspire.AppHost.Sdk/13.0.0\">";
-
-        public string AspirePackageGroup => DotNetVersion == DotNetVersion.Net9
-            ? "  <ItemGroup>\r\n    <PackageReference Include=\"Aspire.Hosting.AppHost\" Version=\"9.3.1\" />\r\n  </ItemGroup>"
-            : "";
+        public string AspireProjectOpenTag => $"<Project Sdk=\"Aspire.AppHost.Sdk/{Profile.AspireSdkVersion}\">";
+        public string AspirePackageGroup => "";
 
         public ProjectConfiguration()
         {
@@ -115,11 +108,11 @@ namespace ZKnow.VanillaStudio.Models
 
     public enum DotNetVersion
     {
-        [Display(Name = ".NET 9 (STS)")]
-        Net9 = 1,
-
         [Display(Name = ".NET 10 (LTS)")]
-        Net10 = 2
+        Net10 = 2,
+
+        [Display(Name = ".NET 11 (STS)")]
+        Net11 = 3
     }
 
     public enum PlatformType
