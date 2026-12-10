@@ -1,0 +1,78 @@
+// Test-only. RuntimeIdentityFlowTests copies this file into a generated WebAPI project as
+// FakeExternalAuthStartup.cs (replacing __ProjectName__) before building it, and activates it with
+// ASPNETCORE_HOSTINGSTARTUPASSEMBLIES={ProjectName}.WebAPI. Generated projects never contain it.
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using __ProjectName__.Server.DataServices.Identity;
+
+[assembly: HostingStartup(typeof(VanillaSliceTestFakes.FakeExternalAuthStartup))]
+
+namespace VanillaSliceTestFakes;
+
+public sealed class FakeExternalAuthStartup : IHostingStartup
+{
+    public const string Scheme = "Fake";
+
+    public void Configure(IWebHostBuilder builder) => builder.ConfigureServices(services =>
+    {
+        // A display name makes it an external scheme for SignInManager.GetExternalAuthenticationSchemesAsync.
+        services.AddAuthentication().AddScheme<AuthenticationSchemeOptions, FakeExternalAuthHandler>(Scheme, Scheme, _ => { });
+        services.AddSingleton<IExternalVerificationOverride, FakeVerificationOverride>();
+    });
+}
+
+/// <summary>
+/// Stands in for a remote provider. Its challenge immediately "returns from the provider": it signs the
+/// identity named by the current request's query (fake_email, fake_verified, optional fake_key) into the
+/// external cookie with the challenge's properties, then redirects to properties.RedirectUri - the same
+/// end state a real remote handler reaches after its own callback.
+/// </summary>
+public sealed class FakeExternalAuthHandler(
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
+    : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
+{
+    protected override Task<AuthenticateResult> HandleAuthenticateAsync() =>
+        Task.FromResult(AuthenticateResult.NoResult());
+
+    protected override async Task HandleChallengeAsync(AuthenticationProperties properties)
+    {
+        var email = Request.Query["fake_email"].ToString();
+        var verified = Request.Query["fake_verified"].ToString();
+        var key = Request.Query["fake_key"].ToString();
+        if (string.IsNullOrEmpty(key))
+        {
+            key = "fake-" + email;
+        }
+
+        var identity = new ClaimsIdentity(Scheme.Name);
+        identity.AddClaim(new Claim(ClaimTypes.NameIdentifier, key));
+        if (!string.IsNullOrEmpty(email))
+        {
+            identity.AddClaim(new Claim(ClaimTypes.Email, email));
+        }
+        if (!string.IsNullOrEmpty(verified))
+        {
+            identity.AddClaim(new Claim("email_verified", verified));
+        }
+
+        properties.Items["LoginProvider"] = Scheme.Name;
+        var redirect = properties.RedirectUri ?? "/";
+        properties.RedirectUri = null;
+        await Context.SignInAsync(IdentityConstants.ExternalScheme, new ClaimsPrincipal(identity), properties);
+        Response.Redirect(redirect);
+    }
+}
+
+public sealed class FakeVerificationOverride : IExternalVerificationOverride
+{
+    public bool? IsVerified(ExternalLoginInfo info) =>
+        info.LoginProvider == FakeExternalAuthStartup.Scheme
+            ? info.Principal.FindFirstValue("email_verified") == "true"
+            : null;
+}

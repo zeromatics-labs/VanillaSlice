@@ -11,6 +11,7 @@ using {{ProjectName}}.Server.DataServices.Extensions;
 {{#if (eq IncludeExternalLogin "True")}}
 using Microsoft.AspNetCore.Authentication;
 using {{ProjectName}}.Server.DataServices.Identity;
+using {{ProjectName}}.WebAPI.Identity;
 {{/if}}
 
 var builder = WebApplication.CreateBuilder(args);
@@ -49,6 +50,10 @@ builder.Services.AddIdentityApiEndpoints<ApplicationUser>(options =>
 // callback and the account-linking decision, which ExternalAccountLinker makes for web and mobile.
 var externalAuth = builder.Services.AddAuthentication();
 builder.Services.AddScoped<ExternalAccountLinker>();
+// One-time codes for the mobile sign-in (/identity/external/*). The in-memory cache is enough for a
+// single instance; with several instances, register a distributed cache and see ExternalLoginCodeStore.
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSingleton<ExternalLoginCodeStore>();
 {{/if}}
 {{#if (eq IncludeGoogle "True")}}
 if (builder.Configuration["Authentication:Google:ClientId"] is { Length: > 0 } googleClientId &&
@@ -158,6 +163,14 @@ app.UseAuthorization();
 
 {{#if (eq IncludeAuthentication "True")}}
 app.MapGroup("/identity").MapIdentityApi<ApplicationUser>();
+{{/if}}
+{{#if (eq IncludeExternalLogin "True")}}
+// Mobile social sign-in. The apps' callback URI is the only redirect target accepted; override it with
+// Authentication:MobileRedirectUri if the apps register a different one.
+app.MapGroup("/identity").MapExternalIdentityEndpoints(
+    builder.Configuration["Authentication:MobileRedirectUri"] is { Length: > 0 } mobileRedirectUri
+        ? mobileRedirectUri
+        : "{{CallbackScheme}}://auth");
 {{/if}}
 
 app.MapControllers();

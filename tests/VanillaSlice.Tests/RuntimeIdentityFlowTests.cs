@@ -238,6 +238,462 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
         });
     }
 
+    // ---- Mobile external sign-in: one-time code + PKCE (spec §5.4, review focus 1, 2, 4) ------------
+    //
+    // The WebAPI host runs with Fakes/FakeExternalAuthStartup injected: scheme "Fake", whose challenge
+    // signs the query's fake_email / fake_verified into the external cookie and redirects to the callback.
+
+    private static readonly string CallbackScheme = RuntimeProjectFixture.ProjectName.ToLowerInvariant() + ".auth";
+    private static readonly string MobileRedirect = CallbackScheme + "://auth";
+
+    [Fact]
+    public async Task External_exchange_happy_path()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var pkce = Pkce.Create();
+            var flow = await RunExternalFlowAsync(app.Api, "happy@x.test", verified: true, pkce.Challenge);
+            var code = flow.Code;
+
+            var tokens = await ExchangeForTokensAsync(api, code, pkce.Verifier);
+            Assert.Equal("happy@x.test", await ManageInfoEmailAsync(api, tokens.AccessToken));
+
+            // Nothing secret reaches the host's log: not the tokens, not the one-time code.
+            var output = app.Api.Output;
+            Assert.DoesNotContain(tokens.AccessToken, output);
+            Assert.DoesNotContain(tokens.RefreshToken, output);
+            Assert.DoesNotContain(code, output);
+        });
+    }
+
+    [Fact]
+    public async Task No_token_in_any_redirect()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var pkce = Pkce.Create();
+            var flow = await RunExternalFlowAsync(app.Api, "redirects@x.test", verified: true, pkce.Challenge);
+            var tokens = await ExchangeForTokensAsync(api, flow.Code, pkce.Verifier);
+
+            Assert.NotEmpty(flow.Locations);
+            foreach (var location in flow.Locations)
+            {
+                Assert.DoesNotContain("accessToken", location, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("refreshToken", location, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain("access_token", location, StringComparison.OrdinalIgnoreCase);
+                Assert.DoesNotContain(tokens.AccessToken, location);
+                Assert.DoesNotContain(tokens.RefreshToken, location);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task External_code_is_single_use()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var pkce = Pkce.Create();
+            var flow = await RunExternalFlowAsync(app.Api, "once@x.test", verified: true, pkce.Challenge);
+
+            await ExchangeForTokensAsync(api, flow.Code, pkce.Verifier);
+            using var second = await PostExchangeAsync(api, flow.Code, pkce.Verifier);
+            await AssertGenericBadRequestAsync(second, "second exchange of the same code");
+        });
+    }
+
+    // Review focus 1: a raced code yields exactly one success.
+    [Fact]
+    public async Task External_code_concurrent_redeem_single_winner()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var pkce = Pkce.Create();
+            var flow = await RunExternalFlowAsync(app.Api, "race@x.test", verified: true, pkce.Challenge);
+
+            using var gate = new SemaphoreSlim(0);
+            var attempts = Enumerable.Range(0, 10).Select(async _ =>
+            {
+                await gate.WaitAsync();
+                using var response = await PostExchangeAsync(api, flow.Code, pkce.Verifier);
+                return response.StatusCode;
+            }).ToList();
+            gate.Release(attempts.Count);
+            var statuses = await Task.WhenAll(attempts);
+
+            Assert.Equal(1, statuses.Count(s => s == HttpStatusCode.OK));
+            Assert.Equal(9, statuses.Count(s => s == HttpStatusCode.BadRequest));
+        });
+    }
+
+    [Fact]
+    public async Task External_wrong_verifier_rejected()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var pkce = Pkce.Create();
+            var flow = await RunExternalFlowAsync(app.Api, "verifier@x.test", verified: true, pkce.Challenge);
+
+            using (var wrong = await PostExchangeAsync(api, flow.Code, Pkce.Create().Verifier))
+                await AssertGenericBadRequestAsync(wrong, "exchange with another verifier");
+
+            // A failed attempt burns the code, so a stolen code cannot be retried against guesses.
+            using (var retry = await PostExchangeAsync(api, flow.Code, pkce.Verifier))
+                await AssertGenericBadRequestAsync(retry, "exchange after a failed attempt");
+
+            await AssertRejectionsLoggedAsync(app.Api, "pkce_mismatch", 1);
+            await AssertRejectionsLoggedAsync(app.Api, "code_invalid", 1);
+        });
+    }
+
+    [Fact]
+    public async Task External_exchange_rejects_malformed_requests()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+
+            using (var notJson = await api.PostAsync("identity/external/exchange",
+                       new StringContent("{not json", System.Text.Encoding.UTF8, "application/json")))
+                await AssertGenericBadRequestAsync(notJson, "exchange with a malformed JSON body");
+            using (var plain = await api.PostAsync("identity/external/exchange", new StringContent("code=x")))
+                await AssertGenericBadRequestAsync(plain, "exchange with a text/plain body");
+            using (var empty = await api.PostAsJsonAsync("identity/external/exchange", new { }))
+                await AssertGenericBadRequestAsync(empty, "exchange with no code");
+            using (var unknown = await PostExchangeAsync(api, Pkce.Create().Verifier, Pkce.Create().Verifier))
+                await AssertGenericBadRequestAsync(unknown, "exchange with a code that was never issued");
+
+            await AssertRejectionsLoggedAsync(app.Api, "code_invalid", 4);
+        });
+    }
+
+    // Review focus 2: exact ordinal match only.
+    [Fact]
+    public async Task External_redirect_must_match_exactly()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var challenge = Pkce.Create().Challenge;
+            string[] rejected =
+            [
+                $"{CallbackScheme}://auth.evil",
+                $"{CallbackScheme}://auth/x",
+                $"{CallbackScheme}://auth/../x",
+                $"{CallbackScheme}://auth/",
+                $"{CallbackScheme.ToUpperInvariant()}://auth",
+                $"{CallbackScheme}://AUTH",
+                $" {MobileRedirect}",
+                "https://evil.example/auth",
+                "",
+            ];
+
+            foreach (var redirect in rejected)
+            {
+                using var response = await api.GetAsync(StartUrl("Fake", redirect, challenge, "evil@x.test", verified: true));
+                await AssertGenericBadRequestAsync(response, $"start with redirect_uri '{redirect}'");
+            }
+
+            using (var missing = await api.GetAsync($"identity/external/Fake?code_challenge={challenge}"))
+                await AssertGenericBadRequestAsync(missing, "start without redirect_uri");
+
+            // Positive control: the exact value is accepted.
+            using (var exact = await api.GetAsync(StartUrl("Fake", MobileRedirect, challenge, "ok@x.test", verified: true)))
+                await AssertStatusAsync(HttpStatusCode.Redirect, exact, "start with the exact redirect_uri");
+
+            await AssertRejectionsLoggedAsync(app.Api, "bad_redirect", rejected.Length + 1);
+        });
+    }
+
+    [Fact]
+    public async Task External_start_requires_well_formed_code_challenge()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var valid = Pkce.Create().Challenge;
+            string?[] rejected = [null, "", "short", valid + "A", valid[..42] + "+", valid[..42] + "="];
+
+            foreach (var challenge in rejected)
+            {
+                var url = $"identity/external/Fake?redirect_uri={Uri.EscapeDataString(MobileRedirect)}" +
+                          (challenge is null ? "" : $"&code_challenge={Uri.EscapeDataString(challenge)}");
+                using var response = await api.GetAsync(url);
+                await AssertGenericBadRequestAsync(response, $"start with code_challenge '{challenge ?? "(none)"}'");
+            }
+
+            using (var plainMethod = await api.GetAsync(StartUrl("Fake", MobileRedirect, valid, "m@x.test", true) + "&code_challenge_method=plain"))
+                await AssertGenericBadRequestAsync(plainMethod, "start with code_challenge_method=plain");
+            using (var s256 = await api.GetAsync(StartUrl("Fake", MobileRedirect, valid, "m@x.test", true) + "&code_challenge_method=S256"))
+                await AssertStatusAsync(HttpStatusCode.Redirect, s256, "start with code_challenge_method=S256");
+
+            await AssertRejectionsLoggedAsync(app.Api, "bad_challenge", rejected.Length + 1);
+        });
+    }
+
+    // Review focus 4: an unknown provider, a provider selected at generation time but not configured
+    // (Google here), and Identity's own non-external schemes are all a 400, never a 500 or a challenge.
+    [Fact]
+    public async Task External_unknown_provider_rejected()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var challenge = Pkce.Create().Challenge;
+            foreach (var provider in new[] { "Nope", "Google", "fake", "Identity.Application", "Identity.External", "Identity.Bearer", "Identity.BearerAndApplication" })
+            {
+                using var response = await api.GetAsync(StartUrl(provider, MobileRedirect, challenge, "p@x.test", verified: true));
+                await AssertGenericBadRequestAsync(response, $"start for provider '{provider}'");
+            }
+
+            await AssertRejectionsLoggedAsync(app.Api, "unknown_provider", 7);
+        });
+    }
+
+    [Fact]
+    public async Task External_callback_without_external_sign_in_rejected()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            using var response = await api.GetAsync($"identity/external/callback?redirect_uri={Uri.EscapeDataString("https://evil.example/")}");
+            await AssertGenericBadRequestAsync(response, "callback with no external cookie");
+            await AssertRejectionsLoggedAsync(app.Api, "no_external_info", 1);
+        });
+    }
+
+    [Fact]
+    public async Task External_unverified_email_collision_redirects_account_exists()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            await RegisterAndConfirmAsync(app.Api, api, "a@x.test");
+
+            var flow = await RunExternalFlowAsync(app.Api, "a@x.test", verified: false, Pkce.Create().Challenge, expectCode: false);
+            Assert.Equal($"{MobileRedirect}?error=account_exists", flow.Final);
+        });
+    }
+
+    [Fact]
+    public async Task External_verified_email_links_existing_account()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            await RegisterAndConfirmAsync(app.Api, api, "a@x.test");
+
+            var pkce = Pkce.Create();
+            var flow = await RunExternalFlowAsync(app.Api, "a@x.test", verified: true, pkce.Challenge);
+            var tokens = await ExchangeForTokensAsync(api, flow.Code, pkce.Verifier);
+            Assert.Equal("a@x.test", await ManageInfoEmailAsync(api, tokens.AccessToken));
+        });
+    }
+
+    // Mobile 2FA is a non-goal: an already-linked login whose account turned on two-factor gets no code.
+    [Fact]
+    public async Task External_two_factor_user_gets_sign_in_not_allowed()
+    {
+        await using var app = await StartExternalAppAsync();
+        await app.WithHostOutputOnFailureAsync(async () =>
+        {
+            using var api = NewClient(app.Api.BaseAddress);
+            var pkce = Pkce.Create();
+            var first = await RunExternalFlowAsync(app.Api, "tfa@x.test", verified: true, pkce.Challenge);
+            var tokens = await ExchangeForTokensAsync(api, first.Code, pkce.Verifier);
+
+            await EnableTwoFactorAsync(api, tokens.AccessToken);
+
+            var second = await RunExternalFlowAsync(app.Api, "tfa@x.test", verified: true, Pkce.Create().Challenge, expectCode: false);
+            Assert.Equal($"{MobileRedirect}?error=sign_in_not_allowed", second.Final);
+            Assert.DoesNotContain("code=", second.Final);
+            Assert.Contains("sign_in_not_allowed", app.Api.Output);
+        });
+    }
+
+    private async Task<RunningApp> StartExternalAppAsync()
+    {
+        var project = await _projects.GetAsync(DotNetVersion.Net11, DatabaseProvider.SQLite, includeAuthentication: true,
+            ExternalProviders.Google, withFakeExternalAuth: true);
+        return await RunningApp.StartAsync(project, DatabaseProvider.SQLite,
+            RuntimeProjectFixture.FakeExternalAuthEnvironment, apiOnly: true);
+    }
+
+    private static string StartUrl(string provider, string redirectUri, string challenge, string email, bool verified) =>
+        $"identity/external/{Uri.EscapeDataString(provider)}?redirect_uri={Uri.EscapeDataString(redirectUri)}" +
+        $"&code_challenge={Uri.EscapeDataString(challenge)}" +
+        $"&fake_email={Uri.EscapeDataString(email)}&fake_verified={(verified ? "true" : "false")}";
+
+    private sealed record ExternalFlow(IReadOnlyList<string> Locations, string Final, string Code);
+
+    /// <summary>
+    /// Plays the system browser: GET the start URL, then follow redirects on the API host (carrying
+    /// cookies) until one leaves for the app's callback scheme. Returns every Location seen.
+    /// </summary>
+    private static async Task<ExternalFlow> RunExternalFlowAsync(GeneratedAppHost api, string email, bool verified,
+        string challenge, bool expectCode = true)
+    {
+        var cookies = new CookieContainer();
+        using var browser = NewClient(api.BaseAddress, cookies);
+        var locations = new List<string>();
+        var next = new Uri(api.BaseAddress, StartUrl("Fake", MobileRedirect, challenge, email, verified));
+
+        for (var hop = 0; hop < 5; hop++)
+        {
+            using var response = await browser.GetAsync(next);
+            await AssertStatusAsync(HttpStatusCode.Redirect, response, $"GET {next.PathAndQuery}");
+            var location = response.Headers.Location!;
+            locations.Add(location.OriginalString);
+
+            var absolute = location.IsAbsoluteUri ? location : new Uri(api.BaseAddress, location);
+            if (absolute.Scheme == CallbackScheme)
+            {
+                var final = location.OriginalString;
+                var code = Regex.Match(final, @"[?&]code=([^&]+)") is { Success: true } m ? Uri.UnescapeDataString(m.Groups[1].Value) : "";
+                if (expectCode)
+                    Assert.True(code.Length > 0, $"The callback redirect carried no code: {final}");
+
+                // The external cookie must not outlive the callback.
+                Assert.DoesNotContain(cookies.GetCookies(api.BaseAddress).Cast<Cookie>(),
+                    c => c.Name.Contains("External", StringComparison.OrdinalIgnoreCase) && !c.Expired && c.Value.Length > 0);
+                return new ExternalFlow(locations, final, code);
+            }
+
+            next = absolute;
+        }
+
+        throw new XunitException($"No redirect to {CallbackScheme}:// within 5 hops: {string.Join(" -> ", locations)}");
+    }
+
+    private static Task<HttpResponseMessage> PostExchangeAsync(HttpClient api, string code, string verifier) =>
+        api.PostAsJsonAsync("identity/external/exchange", new { code, codeVerifier = verifier });
+
+    private static async Task<Tokens> ExchangeForTokensAsync(HttpClient api, string code, string verifier)
+    {
+        using var response = await PostExchangeAsync(api, code, verifier);
+        await AssertStatusAsync(HttpStatusCode.OK, response, "POST /identity/external/exchange");
+        var tokens = await ReadTokensAsync(response);
+        Assert.False(string.IsNullOrEmpty(tokens.AccessToken), "Exchange returned no accessToken.");
+        Assert.False(string.IsNullOrEmpty(tokens.RefreshToken), "Exchange returned no refreshToken.");
+        return tokens;
+    }
+
+    /// <summary>Every failure is the same generic 400 with an empty body: no reason leaks to the client.</summary>
+    private static async Task AssertGenericBadRequestAsync(HttpResponseMessage response, string what)
+    {
+        var body = await AssertStatusAsync(HttpStatusCode.BadRequest, response, what);
+        Assert.True(body.Length == 0, $"{what}: expected an empty 400 body, got: {Truncate(body, 1000)}");
+    }
+
+    /// <summary>
+    /// Proves which check produced the 400s: the host logs each rejection's reason code at Warning.
+    /// Console logging is asynchronous, so the output is polled briefly.
+    /// </summary>
+    private static async Task AssertRejectionsLoggedAsync(GeneratedAppHost host, string reason, int expected)
+    {
+        var marker = $"rejected: {reason}.";
+        var actual = 0;
+        for (var attempt = 0; attempt < 50; attempt++)
+        {
+            actual = Regex.Matches(host.Output, Regex.Escape(marker)).Count;
+            if (actual >= expected) break;
+            await Task.Delay(100);
+        }
+
+        Assert.True(actual == expected, $"Expected {expected} rejection(s) logged as '{reason}', found {actual}.");
+    }
+
+    private static async Task<string> ManageInfoEmailAsync(HttpClient api, string accessToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "identity/manage/info");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var response = await api.SendAsync(request);
+        var body = await AssertStatusAsync(HttpStatusCode.OK, response, "GET /identity/manage/info");
+        using var json = JsonDocument.Parse(body);
+        return json.RootElement.GetProperty("email").GetString() ?? "";
+    }
+
+    private static async Task RegisterAndConfirmAsync(GeneratedAppHost host, HttpClient api, string email)
+    {
+        var emailsBefore = SentEmails(host);
+        using (var register = await api.PostAsJsonAsync("identity/register", new { email, password = Password }))
+            await AssertStatusAsync(HttpStatusCode.OK, register, "POST /identity/register");
+        using (var confirm = await api.GetAsync(RebaseOnto(host.BaseAddress, ReadSingleNewConfirmationLink(host, emailsBefore))))
+            await AssertStatusAsync(HttpStatusCode.OK, confirm, "GET confirmation link");
+    }
+
+    /// <summary>Turns on authenticator 2FA through the bearer manage API (shared key, then a TOTP code).</summary>
+    private static async Task EnableTwoFactorAsync(HttpClient api, string accessToken)
+    {
+        async Task<JsonDocument> PostTwoFactorAsync(object body)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "identity/manage/2fa") { Content = JsonContent.Create(body) };
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            using var response = await api.SendAsync(request);
+            return JsonDocument.Parse(await AssertStatusAsync(HttpStatusCode.OK, response, "POST /identity/manage/2fa"));
+        }
+
+        string sharedKey;
+        using (var state = await PostTwoFactorAsync(new { }))
+            sharedKey = state.RootElement.GetProperty("sharedKey").GetString()!;
+
+        using var enabled = await PostTwoFactorAsync(new { enable = true, twoFactorCode = Totp(sharedKey, DateTimeOffset.UtcNow) });
+        Assert.True(enabled.RootElement.GetProperty("isTwoFactorEnabled").GetBoolean(), "2FA was not enabled.");
+    }
+
+    /// <summary>RFC 6238 TOTP (SHA-1, 30 s, 6 digits) over a base32 key, as authenticator apps compute it.</summary>
+    private static string Totp(string base32Key, DateTimeOffset now)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        var bits = 0;
+        var value = 0;
+        var key = new List<byte>();
+        foreach (var ch in base32Key.ToUpperInvariant().Where(c => c is not ' ' and not '='))
+        {
+            value = (value << 5) | alphabet.IndexOf(ch);
+            bits += 5;
+            if (bits >= 8)
+            {
+                key.Add((byte)(value >> (bits - 8)));
+                bits -= 8;
+            }
+        }
+
+        var counter = BitConverter.GetBytes(now.ToUnixTimeSeconds() / 30);
+        if (BitConverter.IsLittleEndian) Array.Reverse(counter);
+        var hash = System.Security.Cryptography.HMACSHA1.HashData(key.ToArray(), counter);
+        var offset = hash[^1] & 0x0F;
+        var binary = ((hash[offset] & 0x7F) << 24) | (hash[offset + 1] << 16) | (hash[offset + 2] << 8) | hash[offset + 3];
+        return (binary % 1_000_000).ToString("D6");
+    }
+
+    private sealed record Pkce(string Verifier, string Challenge)
+    {
+        public static Pkce Create()
+        {
+            var verifier = System.Buffers.Text.Base64Url.EncodeToString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            var challenge = System.Buffers.Text.Base64Url.EncodeToString(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(verifier)));
+            return new Pkce(verifier, challenge);
+        }
+    }
+
     [Fact]
     public async Task Generated_SliceFactory_emits_public_and_protected_controllers()
     {
@@ -471,7 +927,7 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
         public GeneratedAppHost Portal { get; private set; } = null!;
 
         public static async Task<RunningApp> StartAsync(BuiltProject project, DatabaseProvider databaseProvider,
-            IReadOnlyDictionary<string, string>? extraEnvironment = null)
+            IReadOnlyDictionary<string, string>? extraEnvironment = null, bool apiOnly = false)
         {
             var dataDirectory = Path.Combine(Path.GetTempPath(), $"vs-rt-data-{Guid.NewGuid():N}");
             Directory.CreateDirectory(dataDirectory);
@@ -488,7 +944,8 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             try
             {
                 app.Api = await GeneratedAppHost.StartAsync(project.WebApiDirectory, GeneratedAppHost.FreeLoopbackUrl(), env, startup.Token);
-                app.Portal = await GeneratedAppHost.StartAsync(project.WebPortalDirectory, GeneratedAppHost.FreeLoopbackUrl(), env, startup.Token);
+                if (!apiOnly)
+                    app.Portal = await GeneratedAppHost.StartAsync(project.WebPortalDirectory, GeneratedAppHost.FreeLoopbackUrl(), env, startup.Token);
                 return app;
             }
             catch
@@ -536,21 +993,41 @@ public sealed class RuntimeProjectFixture : IDisposable
     private readonly ConcurrentDictionary<string, Lazy<Task<BuiltProject>>> _projects = new();
     private readonly ConcurrentBag<string> _directoriesToDelete = [];
 
+    /// <summary>
+    /// <paramref name="withFakeExternalAuth"/> copies Fakes/FakeExternalAuthStartup.cs.txt into the
+    /// generated WebAPI project before the build (a separate cache entry, so other tests' builds never
+    /// contain it). The host loads it only when started with <see cref="FakeExternalAuthEnvironment"/>.
+    /// </summary>
     public Task<BuiltProject> GetAsync(DotNetVersion dotNetVersion, DatabaseProvider databaseProvider, bool includeAuthentication,
-        ExternalProviders externalProviders = ExternalProviders.None) =>
-        _projects.GetOrAdd($"{dotNetVersion}-{databaseProvider}-{includeAuthentication}-{(int)externalProviders}",
-            _ => new Lazy<Task<BuiltProject>>(() => GenerateAndBuildAsync(dotNetVersion, databaseProvider, includeAuthentication, externalProviders))).Value;
+        ExternalProviders externalProviders = ExternalProviders.None, bool withFakeExternalAuth = false) =>
+        _projects.GetOrAdd($"{dotNetVersion}-{databaseProvider}-{includeAuthentication}-{(int)externalProviders}-fake={withFakeExternalAuth}",
+            _ => new Lazy<Task<BuiltProject>>(() => GenerateAndBuildAsync(dotNetVersion, databaseProvider, includeAuthentication, externalProviders, withFakeExternalAuth))).Value;
+
+    public const string ProjectName = "RtProbe";
+
+    /// <summary>Environment that activates the injected fake provider in the WebAPI host.</summary>
+    public static IReadOnlyDictionary<string, string> FakeExternalAuthEnvironment { get; } = new Dictionary<string, string>
+    {
+        ["ASPNETCORE_HOSTINGSTARTUPASSEMBLIES"] = $"{ProjectName}.WebAPI",
+    };
+
+    private static string FakeExternalAuthSource()
+    {
+        // Templates live at <repo>/src/VanillaStudio/Templates; the fake at <repo>/tests/VanillaSlice.Tests/Fakes.
+        var repo = Path.GetFullPath(Path.Combine(TemplateTestFixture.TemplatesPath, "..", "..", ".."));
+        return Path.Combine(repo, "tests", "VanillaSlice.Tests", "Fakes", "FakeExternalAuthStartup.cs.txt");
+    }
 
     private async Task<BuiltProject> GenerateAndBuildAsync(DotNetVersion dotNetVersion, DatabaseProvider databaseProvider,
-        bool includeAuthentication, ExternalProviders externalProviders)
+        bool includeAuthentication, ExternalProviders externalProviders, bool withFakeExternalAuth)
     {
         var outputDirectory = Path.Combine(Path.GetTempPath(), $"vs-rt-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outputDirectory);
 
         var config = new ProjectConfiguration
         {
-            ProjectName = "RtProbe",
-            RootNamespace = "RtProbe",
+            ProjectName = ProjectName,
+            RootNamespace = ProjectName,
             OutputDirectory = outputDirectory,
             DotNetVersion = dotNetVersion,
             DatabaseProvider = databaseProvider,
@@ -567,11 +1044,19 @@ public sealed class RuntimeProjectFixture : IDisposable
 
         await GeneratedProjectHarness.GenerateToDiskAsync(config);
 
+        if (withFakeExternalAuth)
+        {
+            var webApiDirectory = Path.GetDirectoryName(
+                Directory.GetFiles(outputDirectory, "*.WebAPI.csproj", SearchOption.AllDirectories).Single())!;
+            var fake = (await File.ReadAllTextAsync(FakeExternalAuthSource())).Replace("__ProjectName__", ProjectName);
+            await File.WriteAllTextAsync(Path.Combine(webApiDirectory, "FakeExternalAuthStartup.cs"), fake);
+        }
+
         var solution = Directory.GetFiles(outputDirectory, "*.sln", SearchOption.TopDirectoryOnly).Single();
         var build = await DotNetProcessRunner.RunAsync("dotnet", $"build \"{solution}\" --nodereuse:false", outputDirectory);
         if (build.ExitCode != 0)
             throw new InvalidOperationException(
-                $"Generated project ({dotNetVersion}, {databaseProvider}, auth={includeAuthentication}, providers={externalProviders}) failed to build. " +
+                $"Generated project ({dotNetVersion}, {databaseProvider}, auth={includeAuthentication}, providers={externalProviders}, fake={withFakeExternalAuth}) failed to build. " +
                 $"Left at {outputDirectory}{Environment.NewLine}{build.Output}");
 
         _directoriesToDelete.Add(outputDirectory);

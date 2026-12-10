@@ -27,6 +27,10 @@ namespace ZKnow.VanillaStudio.Models
                 ["IncludeMicrosoft"] = Flag(providers.HasFlag(ExternalProviders.Microsoft)),
                 ["IncludeApple"] = Flag(providers.HasFlag(ExternalProviders.Apple)),
                 ["IncludeExternalLogin"] = Flag(providers != ExternalProviders.None),
+                // The mobile apps' custom URI scheme for the social sign-in callback ({scheme}://auth):
+                // the project name lowercased, keeping only [a-z0-9], plus ".auth" ("My.App" -> "myapp.auth").
+                // Project names start with a letter, so the scheme is a valid RFC 3986 scheme.
+                ["CallbackScheme"] = CallbackScheme(c.ProjectName),
                 ["IncludeAuthentication"] = c.IncludeAuthentication ? "True" : "False",
                 ["UseShippedMigrations"] = useShippedMigrations ? "True" : "False",
                 ["CommunityToolkitMauiVersion"] = c.CommunityToolkitMauiVersion,
@@ -37,5 +41,8 @@ namespace ZKnow.VanillaStudio.Models
                 ["EmailProvider"] = c.IncludeAuthentication ? c.EmailProvider.ToString() : "None",
             };
         }
+
+        public static string CallbackScheme(string projectName) =>
+            new string(projectName.ToLowerInvariant().Where(ch => ch is >= 'a' and <= 'z' or >= '0' and <= '9').ToArray()) + ".auth";
     }
 }

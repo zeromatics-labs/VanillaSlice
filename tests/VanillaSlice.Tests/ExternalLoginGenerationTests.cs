@@ -311,6 +311,86 @@ public class ExternalLoginGenerationTests
         Assert.Contains("ExternalAccountLinker", register);
     }
 
+    // ---- Mobile endpoints on WebAPI (§5.4) ------------------------------------------------------
+
+    [Theory]
+    [InlineData("Social", "social.auth")]
+    [InlineData("My.App_2", "myapp2.auth")]
+    [InlineData("ZKnowledge.Enterprise", "zknowledgeenterprise.auth")]
+    public void Shared_parameters_expose_callback_scheme(string projectName, string expected)
+    {
+        var c = Config(ExternalProviders.Google);
+        c.ProjectName = projectName;
+        Assert.Equal(expected, TemplateParameters.Shared(c)["CallbackScheme"]);
+    }
+
+    [Fact]
+    public async Task Mobile_endpoints_generated_only_with_external_login()
+    {
+        string[] files = ["Identity/IdentityExternalEndpoints.cs", "Identity/ExternalLoginCodeStore.cs"];
+        var withProviders = await WebApi(Config(ExternalProviders.Google));
+        var none = await WebApi(Config(ExternalProviders.None));
+        var authOff = await WebApi(Config(ExternalProviders.Google, auth: false));
+
+        foreach (var file in files)
+        {
+            Assert.True(TemplateTestFixture.HasFile(withProviders, file), file);
+            Assert.False(TemplateTestFixture.HasFile(none, file), file);
+            Assert.False(TemplateTestFixture.HasFile(authOff, file), file);
+            var src = TemplateTestFixture.FileContent(withProviders, file);
+            Assert.Contains("namespace Social.WebAPI.Identity", src);
+            Assert.DoesNotContain("{{", src);
+        }
+    }
+
+    [Fact]
+    public async Task WebApi_maps_mobile_endpoints_with_external_login()
+    {
+        var (_, api) = await Programs(Config(ExternalProviders.Apple));
+        Assert.Contains("MapExternalIdentityEndpoints(", api);
+        Assert.Contains("\"social.auth://auth\"", api);
+        Assert.Contains("Authentication:MobileRedirectUri", api);
+        Assert.Contains("AddDistributedMemoryCache()", api);
+        Assert.Contains("ExternalLoginCodeStore", api);
+        Assert.DoesNotContain("{{", api);
+
+        var (_, apiWithout) = await Programs(Config(ExternalProviders.None));
+        Assert.DoesNotContain("MapExternalIdentityEndpoints", apiWithout);
+        Assert.DoesNotContain("ExternalLoginCodeStore", apiWithout);
+        Assert.Contains("MapIdentityApi<ApplicationUser>()", apiWithout);
+    }
+
+    [Fact]
+    public async Task Mobile_endpoints_follow_the_security_contract()
+    {
+        var files = await WebApi(Config(ExternalProviders.Google));
+        var endpoints = TemplateTestFixture.FileContent(files, "Identity/IdentityExternalEndpoints.cs");
+        var store = TemplateTestFixture.FileContent(files, "Identity/ExternalLoginCodeStore.cs");
+
+        Assert.Contains("CryptographicOperations.FixedTimeEquals", endpoints);
+        Assert.Contains("IdentityConstants.BearerScheme", endpoints);
+        Assert.Contains("SignOutAsync(IdentityConstants.ExternalScheme)", endpoints);
+        Assert.Contains("StringComparison.Ordinal", endpoints);
+        Assert.Contains("GetExternalAuthenticationSchemesAsync", endpoints);
+        Assert.Contains("RandomNumberGenerator", store);
+        Assert.Contains("TimeSpan.FromSeconds(60)", store);
+        Assert.Contains("SemaphoreSlim", store);
+    }
+
+    // Spec §9.3 as refined by Task 7: the fake provider lives only in the test project.
+    [Fact]
+    public async Task Generated_webapi_has_no_fake_provider_or_test_hooks()
+    {
+        var files = await WebApi(Config(ExternalProviders.Google | ExternalProviders.Microsoft | ExternalProviders.Apple));
+        Assert.DoesNotContain(files, f => f.RelativePath.Contains("Testing", StringComparison.OrdinalIgnoreCase));
+        foreach (var file in files)
+        {
+            Assert.DoesNotContain("\"Fake\"", file.Content);
+            Assert.DoesNotContain("HostingStartup", file.Content);
+            Assert.DoesNotContain("fake_email", file.Content);
+        }
+    }
+
     [Fact]
     public void Scaffold_patch_register_is_not_shipped_in_generated_projects()
     {
