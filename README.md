@@ -78,6 +78,7 @@ Targets: .NET 10 (LTS, default) and .NET 11 (STS). .NET 9 is not supported.
 | Area | Build-verified | Runtime-verified | Device-verified |
 |------|----------------|------------------|-----------------|
 | Web + API, Bootstrap / Tailwind / Fluent UI (Net10, Net11) | Yes (automated tests) | Email/password flow: register, confirm, sign in, call protected endpoint, refresh, sign out. SQLite on Net10 and Net11; SQL Server (LocalDB, Net11) when the env var is set | n/a |
+| Aspire orchestration, the wizard default (AppHost + ServiceDefaults, Net10 and Net11) | Yes (`GeneratedProjectSmokeTests.Generated_project_with_aspire_builds`) | Not run (no test starts the AppHost) | n/a |
 | Auth-off generation | Yes (`GeneratedProjectSmokeTests.Generated_project_without_identity_builds`, Net11 x Bootstrap/Tailwind/Fluent UI) | Starts and serves: WebPortal /health and /, WebAPI /health (`RuntimeIdentityFlowTests.Auth_off_app_starts_and_serves_home`) | n/a |
 | Secure-by-default controllers (`[Authorize]`, per-slice `Public` option) | Yes | Yes (anonymous request gets 401) | n/a |
 | Social sign-in on web and mobile endpoints (Google, Microsoft, Apple) | Yes | Only with a fake external provider in tests (linking policy, mobile code + PKCE exchange); not against the real providers | Not run (no credentials) |
@@ -93,7 +94,7 @@ Device-check details: `docs/superpowers/verification/2026-12-identity-a2-device-
 - iOS and Mac Catalyst are not built or device-checked (no Mac).
 - Android: if the user backs out of the Custom Tab, MAUI's WebAuthenticator may leave the attempt pending until the next sign-in call.
 - The single-use mobile sign-in code store is per process; multi-instance deployments need a distributed cache with atomic get-and-delete (e.g. Redis GETDEL).
-- Aspire SDK version pins are not exercised by any build test.
+- The Aspire AppHost (wizard default) is build-verified only, on Net10 and Net11 with Bootstrap and SQLite; no test starts it.
 - Not yet built: native Apple sheet, mobile 2FA, Windows social sign-in via loopback. The WebAPI template has no appsettings.json or UserSecretsId, so run `dotnet user-secrets init` before setting provider keys.
 
 ## Quick Start
