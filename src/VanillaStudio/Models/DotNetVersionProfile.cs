@@ -25,15 +25,15 @@ namespace ZKnow.VanillaStudio.Models
         private static readonly DotNetVersionProfile[] Profiles =
         {
             new(DotNetVersion.Net10, "net10.0",
-                AspNetCoreVersion: "10.0.0",
-                NpgsqlVersion: "10.0.0",
-                // CTK 14.x requires Microsoft.Maui.Controls >= 10.0.60; a lower direct reference is NU1605.
-                MauiVersion: "10.0.60",
-                CommunityToolkitMauiVersion: "14.2.2",
-                AspireSdkVersion: "13.0.0",
-                ResiliencePackageVersion: "10.0.0",
-                ServiceDiscoveryVersion: "10.0.0",
-                OpenTelemetryVersion: "1.12.0",
+                AspNetCoreVersion: "10.0.16",
+                NpgsqlVersion: "10.0.4",
+                // CTK 16.x requires Microsoft.Maui.Controls >= 10.0.90; a lower direct reference is NU1605.
+                MauiVersion: "10.0.130",
+                CommunityToolkitMauiVersion: "16.0.0",
+                AspireSdkVersion: "13.6.5",
+                ResiliencePackageVersion: "10.11.1",
+                ServiceDiscoveryVersion: "10.11.1",
+                OpenTelemetryVersion: "1.21.0",
                 AppleAuthVersion: "10.1.0"),
             new(DotNetVersion.Net11, "net11.0",
                 AspNetCoreVersion: "11.0.1",
@@ -43,7 +43,7 @@ namespace ZKnow.VanillaStudio.Models
                 AspireSdkVersion: "17.0.1",
                 ResiliencePackageVersion: "11.1.0",
                 ServiceDiscoveryVersion: "11.1.0",
-                OpenTelemetryVersion: "1.12.0",
+                OpenTelemetryVersion: "1.21.0",
                 AppleAuthVersion: "11.0.0"),
         };
 
