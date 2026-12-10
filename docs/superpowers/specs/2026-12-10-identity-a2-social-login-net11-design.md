@@ -155,13 +155,13 @@ The only way to link a Microsoft login to an existing account is to add it while
 Every deviation from the `dotnet new blazor --auth Individual` Account scaffold is listed in `Templates/WebPortal/Components/Account/SCAFFOLD-PATCHES.md`, with file, reason and a diff summary, so a future re-copy can re-apply them. This phase adds:
 1. `ExternalLogin.razor_`: delegates linking to `ExternalAccountLinker` and renders `Conflict`.
 2. `Pages/_Imports.razor_`: `@layout AccountLayout` (§6).
-3. `Shared/ManageLayout.razor_`: layout fix (§6).
+3. `Shared/ManageLayout.razor_`: nests in `AccountLayout` (§6).
 
 ## 6. Account page styling
 
 - Inventory the class names actually used across `Templates/WebPortal/Components/Account/**` (expected: `form-floating`, `form-control`, `form-label`, `form-check-input`, `btn`, `btn-primary`, `btn-link`, `btn-danger`, `text-danger`, `alert`, `alert-*`, `row`, `col-*`, `nav`, `nav-pills`, `nav-link`, `mb-3`, `w-100`, `btn-lg`). Pages are not edited.
 - **Wrapper layout.** No `AccountLayout` exists today. Add `Account/Shared/AccountLayout.razor_`, which renders `<div class="account-pages">@Body</div>` and nests inside the app's main layout. Apply it via `Account/Pages/_Imports.razor_`. `ManageLayout` nests inside `AccountLayout`.
-- **Phase A bug fixed here:** `ManageLayout.razor_:2` hard-codes `{{ProjectName}}.WebPortal.Client.Layout.MainLayout`, but the WebPortal.Client project exists only in Auto render mode (`WebPortalProjectsGenerator.cs:43`). `AccountLayout` resolves the main layout per render mode with a template gate. The build matrix (§9.2) covers a non-Auto render mode with auth on.
+- **Out of scope, recorded as a follow-up:** `ManageLayout.razor_:2` hard-codes `{{ProjectName}}.WebPortal.Client.Layout.MainLayout`, and WebPortal.Client exists only in Auto render mode (`WebPortalProjectsGenerator.cs:43`). During planning the lead found this is one instance of a wider, pre-existing defect: `WebPortal.csproj:13`, `Components/_Imports.razor_:11` and `Program.cs:128` reference WebPortal.Client unconditionally, so **ServerOnly and StaticSSR projects fail to build regardless of auth**. Fixing render modes is its own piece of work. `AccountLayout` follows the same `WebPortal.Client.Layout.MainLayout` convention as the rest of the portal, and the build matrix stays on Auto.
 - Generate `wwwroot/css/account.css` per framework, scoped under the `.account-pages` wrapper so these rules never leak into the rest of the app:
   - **Bootstrap:** empty; Bootstrap already styles it.
   - **Tailwind:** rules written with `@apply` using the project's Tailwind config, and the file included in the Tailwind content/input pipeline the HybridApp/WebPortal templates already have.
@@ -202,7 +202,6 @@ When auth is off, neither attribute is emitted.
 2. **Build matrix** (web, API, server projects):
    - {net10, net11} × {Bootstrap, Tailwind, Fluent}, with auth on and all three providers selected.
    - net11 × all five frameworks, with auth off. This fails today (§1 item 6).
-   - net11 × Bootstrap, with auth on and a **non-Auto render mode** (§6 layout fix).
    - **MAUI build job:** HybridApp and MauiNativeApp built for `net11.0-android` and `net11.0-windows…`, with auth on and all providers. It compiles `MauiExternalBrowserAuthenticator`, the Android callback activity and the Windows button gate. The job is skipped, not failed, when the MAUI/Android workloads are missing. iOS/Mac Catalyst builds need a Mac and are excluded; `Info.plist` edits are covered by generation tests that assert the file's content.
 3. **Runtime flow test** (new; this is what Phase A was missing). Generate a project with SQLite, `dotnet run` WebAPI and WebPortal on free ports, then over HTTP:
    - **API (WebAPI):**
