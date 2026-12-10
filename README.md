@@ -52,7 +52,7 @@ SliceFactory generates end-to-end feature slices—Listing and Form—each conta
 | MAUI Native App | ✅ **Fully Implemented**  | Cross-platform mobile support |
 | **UI Frameworks** |
 | Bootstrap 5 | ✅ **Complete** | Default implementation |
-| Microsoft Fluent UI | ✅ **Complete**  | Blazor integration underway |
+| Microsoft Fluent UI | ✅ **Complete**  | Web project build-verified on Net10 and Net11; account pages styled (see "Verification status") |
 | MudBlazor | 🔄 **In Progress** | Generated web project does not currently build (known issue) |
 | Radzen Components | 🔄 **In Progress** | Generated web project does not currently build (known issue) |
 | Tailwind CSS | ✅ **Complete**  | Utility-first CSS integration |
@@ -63,7 +63,7 @@ SliceFactory generates end-to-end feature slices—Listing and Form—each conta
 | Notification Services | ✅ **Complete** | ToastService + ToastContainer generated in Framework project; ShowSuccess/ShowError/ShowWarning/ShowInfo API |
 | **Advanced Features** |
 | Two-Factor Authentication | ✅ **Complete** | Web only — TOTP with QR and recovery codes |
-| Social sign-in (Google, Microsoft, Apple) | ✅ **Implemented** | Optional wizard toggles; web and MAUI (Android; iOS unverified). On web, provider buttons appear only for providers whose keys are configured. On MAUI, buttons follow the wizard selection and show a not-configured message if the server lacks keys. Windows MAUI has no social sign-in. See "Verification status". |
+| Social sign-in (Google, Microsoft, Apple) | ✅ **Implemented** | Optional wizard toggles; web and MAUI (Android build-verified, not device-verified; iOS and Mac Catalyst not built). On web, provider buttons appear only for providers whose keys are configured. On MAUI, buttons follow the wizard selection and show a not-configured message if the server lacks keys. Windows MAUI has no social sign-in. See "Verification status". |
 | Push Notifications | 📅 **TBD** | Mobile and web push support |
 | Offline Data Access | 📅 **TBD** | Local storage and sync |
 | Real-time Chat | 📅 **TBD** | SignalR chat implementation |
@@ -81,7 +81,7 @@ Targets: .NET 10 (LTS, default) and .NET 11 (STS). .NET 9 is not supported.
 | Aspire orchestration, the wizard default (AppHost + ServiceDefaults, Net10 and Net11) | Yes (`GeneratedProjectSmokeTests.Generated_project_with_aspire_builds`) | Not run (no test starts the AppHost) | n/a |
 | Auth-off generation | Yes (`GeneratedProjectSmokeTests.Generated_project_without_identity_builds`, Net11 x Bootstrap/Tailwind/Fluent UI) | Starts and serves: WebPortal /health and /, WebAPI /health (`RuntimeIdentityFlowTests.Auth_off_app_starts_and_serves_home`) | n/a |
 | Secure-by-default controllers (`[Authorize]`, per-slice `Public` option) | Yes | Yes (anonymous request gets 401) | n/a |
-| Social sign-in on web and mobile endpoints (Google, Microsoft, Apple) | Yes | Only with a fake external provider in tests (linking policy, mobile code + PKCE exchange); not against the real providers | Not run (no credentials) |
+| Social sign-in on web and mobile endpoints (Google, Microsoft, Apple) | Yes | Only with a fake external provider in tests (linking policy; mobile code + PKCE exchange; web sign-in, conflict, 2FA and remote-failure paths); not against the real providers | Not run (no credentials) |
 | MAUI Hybrid / Native social sign-in clients | Android and Windows targets on Net11 (Maui category) | Unit-level client tests only | Android not run (no emulator on the dev machine); iOS not run (no Mac) |
 | Account page styling (Bootstrap, Tailwind, Fluent UI) | Yes | Screenshots reviewed | n/a |
 

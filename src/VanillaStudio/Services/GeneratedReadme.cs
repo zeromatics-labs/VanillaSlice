@@ -50,7 +50,7 @@ namespace ZKnow.VanillaStudio.Services
             sb.AppendLine();
             sb.AppendLine("## Platform support");
             sb.AppendLine();
-            sb.AppendLine("Social sign-in works on Android, iOS and Mac Catalyst. On Windows the provider buttons are not shown (WebAuthenticator does not support unpackaged Windows apps); email and password still work there.");
+            sb.AppendLine("Social sign-in is supported on Android, iOS and Mac Catalyst (not device-verified: Android is build-verified only; iOS and Mac Catalyst are not built by VanillaSlice's tests). On Windows the provider buttons are not shown (WebAuthenticator does not support unpackaged Windows apps); email and password still work there.");
             return sb.ToString();
         }
     }
