@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Http;
 using Microsoft.JSInterop;
 using Newtonsoft.Json;
+using {{ProjectName}}.Framework.Extensions;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -86,7 +87,7 @@ public abstract class FormBase<TFormViewModel, TFormBusinessObject, TKey, TServi
         }
         catch (UnauthorizedAccessException)
         {
-            NavigationManager?.NavigateTo($"/identity/account/login");
+            NavigationManager?.NavigateToLogin();
         }
         catch (Exception ex)
         {

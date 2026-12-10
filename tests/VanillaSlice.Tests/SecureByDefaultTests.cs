@@ -74,4 +74,32 @@ public class SecureByDefaultTests
         Assert.Contains("UnauthorizedAccessException", cookie);
         Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(cookie, "EnsureAuthorized\\(").Count); // 1 def + 4 calls
     }
+
+    private static string FrameworkTemplate(string rel) =>
+        File.ReadAllText(Path.Combine(TemplateTestFixture.TemplatesPath, "FrameworkCore", rel));
+
+    [Theory]
+    [InlineData("BaseTypes/FormBase.cs")]
+    [InlineData("BaseTypes/ListingBase.cs")]
+    public void Base_types_send_unauthorized_users_to_login_with_return_url(string rel)
+    {
+        var src = FrameworkTemplate(rel);
+        Assert.Contains("catch (UnauthorizedAccessException)", src);
+        Assert.Contains("NavigateToLogin", src);
+        Assert.Contains("Account/Login?ReturnUrl=",
+            FrameworkTemplate("Extensions/NavigationManagerExtensions.cs"));
+    }
+
+    [Fact]
+    public void No_template_references_the_nonexistent_identity_account_login_route()
+    {
+        foreach (var f in Directory.EnumerateFiles(TemplateTestFixture.TemplatesPath, "*", SearchOption.AllDirectories))
+        {
+            if (f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}") ||
+                f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")) continue;
+            string text;
+            try { text = File.ReadAllText(f); } catch { continue; }
+            Assert.False(text.Contains("identity/account/login", StringComparison.OrdinalIgnoreCase), f);
+        }
+    }
 }

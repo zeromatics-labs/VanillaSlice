@@ -82,6 +82,10 @@ namespace {{ProjectName}}.Framework;
             TotalPages = pagedItems.TotalPages;
             TotalRows = pagedItems.TotalRows;
         }
+        catch (UnauthorizedAccessException)
+        {
+            NavigationManager?.NavigateToLogin();
+        }
         catch (Exception ex)
         {
             Error = ex.Message;

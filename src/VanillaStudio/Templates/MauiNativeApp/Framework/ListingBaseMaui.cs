@@ -210,7 +210,7 @@ namespace {{ProjectName}}.MauiShared
                     if (ex.Message.Contains("invalid_token"))
                     {
                         //todo
-                        // NavigationManager.NavigateTo("/identity/account/login");
+                        // NavigationManager.NavigateToLogin();
                     }
                     Error = ex.Message;
 
