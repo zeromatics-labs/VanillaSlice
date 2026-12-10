@@ -431,4 +431,157 @@ public class ExternalLoginGenerationTests
         Assert.False(predicate("Components/Account/SCAFFOLD-PATCHES.md"));
         Assert.True(predicate("Components/Account/Pages/ExternalLogin.razor_"));
     }
+
+    // ---- MAUI clients (§5.6) --------------------------------------------------------------------
+
+    private static Task<List<GeneratedFile>> Hybrid(ProjectConfiguration c) =>
+        new HybridAppProjectsGenerator(Engine(), NullLogger<HybridAppProjectsGenerator>.Instance)
+            .GenerateHybridAppProjectAsync(c);
+
+    private static Task<List<GeneratedFile>> Native(ProjectConfiguration c) =>
+        new MauiNativeAppProjectsGenerator(Engine(), NullLogger<MauiNativeAppProjectsGenerator>.Instance)
+            .GenerateMauiNativeAppProjectAsync(c);
+
+    private static Task<List<GeneratedFile>> ClientShared(ProjectConfiguration c) =>
+        new PlatformProjectsGenerator(NullLogger<PlatformProjectsGenerator>.Instance, Engine())
+            .GenerateClientSharedProjectAsync(c);
+
+    private static async Task<List<(string App, List<GeneratedFile> Files)>> MauiApps(ProjectConfiguration c) =>
+        [("HybridApp", await Hybrid(c)), ("MauiNativeApp", await Native(c))];
+
+    [Theory]
+    [InlineData("Acme.Shop", "acmeshop.auth")]
+    [InlineData("Acme", "acme.auth")]
+    public void Callback_scheme_is_lowercase_alnum_plus_auth(string name, string expected)
+    {
+        Assert.Equal(expected, TemplateParameters.CallbackScheme(name));
+    }
+
+    [Fact]
+    public async Task Android_callback_activity_only_with_external_login()
+    {
+        foreach (var (app, files) in await MauiApps(Config(ExternalProviders.Google, hybridMaui: true, mauiNative: true)))
+        {
+            var src = TemplateTestFixture.FileContent(files, "Platforms/Android/WebAuthenticatorCallbackActivity.cs");
+            Assert.Contains("DataScheme = \"social.auth\"", src);
+            Assert.Contains("NoHistory = true", src);
+            Assert.Contains("Exported = true", src);
+            Assert.DoesNotContain("{{", src);
+        }
+
+        foreach (var c in new[] { Config(ExternalProviders.None), Config(ExternalProviders.Google, auth: false) })
+        {
+            foreach (var (app, files) in await MauiApps(c))
+            {
+                Assert.False(TemplateTestFixture.HasFile(files, "WebAuthenticatorCallbackActivity.cs"), app);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Info_plist_has_url_scheme_with_external_login()
+    {
+        foreach (var (app, files) in await MauiApps(Config(ExternalProviders.Google, hybridMaui: true, mauiNative: true)))
+        {
+            foreach (var platform in new[] { "iOS", "MacCatalyst" })
+            {
+                var plist = TemplateTestFixture.FileContent(files, $"Platforms/{platform}/Info.plist");
+                Assert.Contains("<key>CFBundleURLTypes</key>", plist);
+                Assert.Contains("<string>social.auth</string>", plist);
+            }
+        }
+
+        foreach (var (app, files) in await MauiApps(Config(ExternalProviders.None)))
+        {
+            foreach (var platform in new[] { "iOS", "MacCatalyst" })
+            {
+                Assert.DoesNotContain("CFBundleURLTypes", TemplateTestFixture.FileContent(files, $"Platforms/{platform}/Info.plist"));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(UIFramework.Bootstrap)]
+    [InlineData(UIFramework.FluentUI)]
+    [InlineData(UIFramework.MudBlazor)]
+    [InlineData(UIFramework.Radzen)]
+    [InlineData(UIFramework.TailwindCSS)]
+    public async Task Login_page_has_external_buttons_in_every_framework_branch(UIFramework framework)
+    {
+        var c = Config(ExternalProviders.Google, hybridMaui: true);
+        c.UIFramework = framework;
+        var login = TemplateTestFixture.FileContent(await Hybrid(c), "Pages/Account/Login.razor");
+        Assert.Single(Regex.Matches(login, "<ExternalLoginButtons"));
+        Assert.DoesNotContain("{{", login);
+    }
+
+    [Fact]
+    public async Task Buttons_hidden_on_windows_and_list_is_gated_by_selection()
+    {
+        var c = Config(ExternalProviders.Google | ExternalProviders.Microsoft);
+        var buttons = TemplateTestFixture.FileContent(await Hybrid(c), "Pages/Account/ExternalLoginButtons.razor");
+        Assert.Contains("DevicePlatform.WinUI", buttons);
+        Assert.Contains("\"Google\"", buttons);
+        Assert.Contains("\"Microsoft\"", buttons);
+        Assert.DoesNotContain("\"Apple\"", buttons);
+        Assert.Contains("ButtonClass", buttons);
+        Assert.DoesNotContain("{{", buttons);
+    }
+
+    [Fact]
+    public async Task Native_login_page_has_provider_container_hidden_on_windows()
+    {
+        var c = Config(ExternalProviders.Google | ExternalProviders.Apple, mauiNative: true);
+        var files = await Native(c);
+        Assert.Contains("x:Name=\"ExternalProviders\"", TemplateTestFixture.FileContent(files, "Account/LoginPage.xaml"));
+        var code = TemplateTestFixture.FileContent(files, "Account/LoginPage.xaml.cs");
+        Assert.Contains("DevicePlatform.WinUI", code);
+        Assert.Contains("\"Google\"", code);
+        Assert.Contains("\"Apple\"", code);
+        Assert.DoesNotContain("\"Microsoft\"", code);
+        Assert.Contains("LogInWithProviderAsync", code);
+    }
+
+    [Fact]
+    public async Task MauiProgram_uses_ApiEndpoints()
+    {
+        foreach (var (app, files) in await MauiApps(Config(ExternalProviders.Google)))
+        {
+            var program = TemplateTestFixture.FileContent(files, "MauiProgram.cs");
+            Assert.DoesNotContain("new Uri(\"https://", program);
+            Assert.Contains("ApiEndpoints.BaseAddress", program);
+            var endpoints = TemplateTestFixture.FileContent(files, "Services/ApiEndpoints.cs");
+            Assert.Contains("https://10.0.2.2:7202", endpoints);
+            Assert.Contains("https://localhost:7202", endpoints);
+        }
+    }
+
+    [Fact]
+    public async Task Client_shared_has_external_login_client_with_shared_messages()
+    {
+        var files = await ClientShared(Config(ExternalProviders.Google));
+        var client = TemplateTestFixture.FileContent(files, "Identity/ExternalLoginClient.cs");
+        Assert.DoesNotContain("Microsoft.Maui", client);
+        Assert.Contains("code_challenge", client);
+        var messages = TemplateTestFixture.FileContent(files, "Identity/ExternalLoginMessages.cs");
+        Assert.Contains("An account with this email already exists. Sign in with your password, then add {0} under Manage → External logins.", messages);
+        Assert.Contains("This account can't use social sign-in in the app. Sign in with your email and password.", messages);
+        Assert.Contains("Sign-in didn't complete. Please try again.", messages);
+        Assert.Contains("This sign-in option isn't configured on the server.", messages);
+        Assert.DoesNotContain("Microsoft.Maui", TemplateTestFixture.FileContent(files, "Identity/IExternalBrowserAuthenticator.cs"));
+    }
+
+    [Fact]
+    public void Generated_readme_documents_android_emulator_and_caveats()
+    {
+        var readme = GeneratedReadme.Build(Config(ExternalProviders.Google, hybridMaui: true));
+        Assert.NotNull(readme);
+        Assert.Contains("adb reverse tcp:7202 tcp:7202", readme);
+        Assert.Contains("ApiEndpoints.BaseAddress", readme);
+        Assert.Contains("https://localhost:7202/signin-google", readme);
+        Assert.Contains("dotnet user-secrets init", readme);
+        Assert.Contains("Windows", readme);
+        Assert.Null(GeneratedReadme.Build(Config(ExternalProviders.Google)));
+        Assert.Null(GeneratedReadme.Build(Config(ExternalProviders.None, hybridMaui: true)));
+    }
 }

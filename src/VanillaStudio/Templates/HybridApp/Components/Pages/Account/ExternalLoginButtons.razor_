@@ -1,0 +1,65 @@
+@using {{ProjectName}}.ClientShared.Identity
+@inject MauiAuthenticationStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+@* Social sign-in goes through the system browser (WebAuthenticator), which is not available to
+   unpackaged Windows apps, so nothing is rendered there. Email and password still work. *@
+@if (Providers.Length > 0 && Microsoft.Maui.Devices.DeviceInfo.Platform != Microsoft.Maui.Devices.DevicePlatform.WinUI)
+{
+    <div class="my-3 text-center">or</div>
+
+    @if (!string.IsNullOrEmpty(error))
+    {
+        <div role="alert" style="color: #b00020; margin-bottom: 0.5rem;">@error</div>
+    }
+
+    @foreach (var provider in Providers)
+    {
+        var current = provider;
+        <button type="button" class="@ButtonClass" style="margin-bottom: 0.5rem;" disabled="@busy"
+                @onclick="() => SignInAsync(current)">
+            Continue with @current
+        </button>
+    }
+}
+
+@code {
+    /// <summary>The host page's secondary-button class, so the buttons match its UI framework.</summary>
+    [Parameter] public string? ButtonClass { get; set; }
+
+    // Providers selected when the solution was generated.
+    private static readonly string[] Providers =
+    [
+{{#if (eq IncludeGoogle "True")}}
+        "Google",
+{{/if}}
+{{#if (eq IncludeMicrosoft "True")}}
+        "Microsoft",
+{{/if}}
+{{#if (eq IncludeApple "True")}}
+        "Apple",
+{{/if}}
+    ];
+
+    private string? error;
+    private bool busy;
+
+    private async Task SignInAsync(string provider)
+    {
+        busy = true;
+        error = null;
+
+        var result = await AuthStateProvider.LogInWithProviderAsync(provider);
+
+        busy = false;
+
+        if (result.Succeeded)
+        {
+            Navigation.NavigateTo("");
+            return;
+        }
+
+        // The user closing the browser is not an error: no message, and the form stays usable.
+        error = result.Error;
+    }
+}

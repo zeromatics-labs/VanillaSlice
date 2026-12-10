@@ -16,10 +16,14 @@ public sealed class MauiAuthenticationStateProvider : AuthenticationStateProvide
     private readonly IdentityClient _identityClient;
     private readonly TokenStorage _tokens;
 
-    public MauiAuthenticationStateProvider(IdentityClient identityClient, TokenStorage tokens)
+    private readonly ExternalLoginClient _externalLogin;
+
+    public MauiAuthenticationStateProvider(
+        IdentityClient identityClient, TokenStorage tokens, ExternalLoginClient externalLogin)
     {
         _identityClient = identityClient;
         _tokens = tokens;
+        _externalLogin = externalLogin;
     }
 
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
@@ -57,6 +61,17 @@ public sealed class MauiAuthenticationStateProvider : AuthenticationStateProvide
     public async Task<IdentityResultDto> LogInAsync(string email, string password)
     {
         var result = await _identityClient.LoginAsync(email, password);
+        if (result.Succeeded)
+        {
+            NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());
+        }
+        return result;
+    }
+
+    /// <summary>Social sign-in through the system browser. A cancelled flow is a failed result with no error.</summary>
+    public async Task<IdentityResultDto> LogInWithProviderAsync(string provider)
+    {
+        var result = await _externalLogin.SignInAsync(provider);
         if (result.Succeeded)
         {
             NotifyAuthenticationStateChanged(GetAuthenticationStateAsync());

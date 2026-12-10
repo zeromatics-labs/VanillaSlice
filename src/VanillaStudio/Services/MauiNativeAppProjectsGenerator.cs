@@ -13,6 +13,21 @@ namespace ZKnow.VanillaStudio.Services
             _logger = logger;
         }
 
+        /// <summary>
+        /// Decides which template files belong in the generated project. The path is template-relative with
+        /// forward slashes, before placeholder substitution.
+        /// </summary>
+        public static Func<string, bool> IncludeFileFor(ProjectConfiguration config) => path =>
+        {
+            // The callback activity only exists to receive the social sign-in redirect.
+            if (path.EndsWith("WebAuthenticatorCallbackActivity.cs", StringComparison.OrdinalIgnoreCase))
+            {
+                return TemplateParameters.Shared(config)["IncludeExternalLogin"] is "True";
+            }
+
+            return true;
+        };
+
         public async Task<List<GeneratedFile>> GenerateMauiNativeAppProjectAsync(ProjectConfiguration config)
         {
             try
@@ -32,10 +47,13 @@ namespace ZKnow.VanillaStudio.Services
                     ["NavigationType"] = config.MauiNavigationType.ToString()
                 };
 
+                foreach (var kv in TemplateParameters.Shared(config)) parameters[kv.Key] = kv.Value;
+
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "MauiNativeApp",
                     parameters,
-                    $"{config.ProjectName}.MauiNativeApp");
+                    $"{config.ProjectName}.MauiNativeApp",
+                    IncludeFileFor(config));
 
                 _logger.LogInformation("✅ Generated {FileCount} MAUI Native App files with {NavigationType} navigation",
                     generatedFiles.Count, config.MauiNavigationType);

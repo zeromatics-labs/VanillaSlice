@@ -133,6 +133,8 @@ namespace ZKnow.VanillaStudio.Services
                     ["AspNetCoreVersion"] = config.AspNetCoreVersion
                 };
 
+                foreach (var kv in TemplateParameters.Shared(config)) parameters[kv.Key] = kv.Value;
+
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "ClientShared",
                     parameters,

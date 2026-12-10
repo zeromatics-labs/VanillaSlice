@@ -32,12 +32,7 @@ namespace {{ProjectName}}.HybridApp
             builder.Services.AddSingleton<{{ProjectName}}.Framework.Services.DialogService>();
             builder.Services.AddHttpClient<BaseHttpClient, HttpTokenClient>("ServerAPI", client =>
             {
-    #if ANDROID
-                    // Android emulators reach the host loopback via 10.0.2.2; "localhost" is the emulated device itself.
-                    client.BaseAddress = new Uri("https://10.0.2.2:7202");
-    #else
-                    client.BaseAddress = new Uri("https://localhost:7202");
-    #endif
+                client.BaseAddress = ApiEndpoints.BaseAddress;
             });
 
             // Auth state: AuthorizeView/[Authorize] read AuthenticationStateProvider, which
@@ -49,13 +44,15 @@ namespace {{ProjectName}}.HybridApp
             builder.Services.AddCascadingAuthenticationState();
             builder.Services.AddHttpClient<IdentityClient>(client =>
             {
-    #if ANDROID
-                    client.BaseAddress = new Uri("https://10.0.2.2:7202");
-    #else
-                    client.BaseAddress = new Uri("https://localhost:7202");
-    #endif
+                client.BaseAddress = ApiEndpoints.BaseAddress;
             });
             builder.Services.AddScoped<MauiAuthenticationStateProvider>();
+            builder.Services.AddSingleton<IExternalBrowserAuthenticator, MauiExternalBrowserAuthenticator>();
+            builder.Services.AddScoped(s => new ExternalLoginClient(
+                s.GetRequiredService<IExternalBrowserAuthenticator>(),
+                s.GetRequiredService<IdentityClient>(),
+                ApiEndpoints.BaseAddress,
+                "{{CallbackScheme}}"));
             builder.Services.AddScoped<AuthenticationStateProvider>(s =>
                 s.GetRequiredService<MauiAuthenticationStateProvider>());
 
