@@ -396,7 +396,14 @@ public class RuntimeIdentityFlowTests : IClassFixture<RuntimeProjectFixture>
             using (var unknown = await PostExchangeAsync(api, Pkce.Create().Verifier, Pkce.Create().Verifier))
                 await AssertGenericBadRequestAsync(unknown, "exchange with a code that was never issued");
 
-            await AssertRejectionsLoggedAsync(app.Api, "code_invalid", 4);
+            // A JSON content type with a charset that names no encoding (ReadFromJsonAsync throws
+            // InvalidOperationException for it).
+            var badCharset = new StringContent("{\"code\":\"x\",\"codeVerifier\":\"y\"}");
+            badCharset.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=no-such-charset");
+            using (var unknownCharset = await api.PostAsync("identity/external/exchange", badCharset))
+                await AssertGenericBadRequestAsync(unknownCharset, "exchange with an unknown charset");
+
+            await AssertRejectionsLoggedAsync(app.Api, "code_invalid", 5);
         });
     }
 

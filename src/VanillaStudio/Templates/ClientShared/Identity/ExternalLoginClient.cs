@@ -16,7 +16,10 @@ public sealed class ExternalLoginClient
     private readonly string _callbackScheme;
     private readonly HttpMessageHandler? _precheckHandler;
 
-    /// <param name="precheckHandler">Handler for the configured-provider pre-check; tests only.</param>
+    /// <param name="precheckHandler">
+    /// Handler for the configured-provider pre-check. Test seam — do not pass one in production: the
+    /// default handler is what disables redirects for the pre-check.
+    /// </param>
     public ExternalLoginClient(
         IExternalBrowserAuthenticator browser, IdentityClient identity, Uri apiBase, string callbackScheme,
         HttpMessageHandler? precheckHandler = null)

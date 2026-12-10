@@ -51,9 +51,29 @@ public partial class LoginPage : ContentPage
         button.IsEnabled = false;
         ErrorLabel.IsVisible = false;
 
-        var result = await _authStateProvider.LogInWithProviderAsync(provider);
-
-        button.IsEnabled = true;
+        IdentityResultDto result;
+        try
+        {
+            result = await _authStateProvider.LogInWithProviderAsync(provider);
+        }
+        catch (OperationCanceledException)
+        {
+            // Closing the browser is not an error: no message, and the page stays usable.
+            return;
+        }
+        catch (Exception)
+        {
+            // Anything unexpected: the generic message, never the exception's text. This handler runs
+            // from an async void event, so an escaping exception would crash the app.
+            ErrorLabel.Text = ExternalLoginMessages.SignInFailed;
+            ErrorLabel.IsVisible = true;
+            return;
+        }
+        finally
+        {
+            // Always re-enable the button, whatever happened above.
+            button.IsEnabled = true;
+        }
 
         if (!result.Succeeded)
         {

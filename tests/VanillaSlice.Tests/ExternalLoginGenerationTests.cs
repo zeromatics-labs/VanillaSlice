@@ -650,6 +650,21 @@ public class ExternalLoginGenerationTests
         Assert.Contains("LogInWithProviderAsync", code);
     }
 
+    // An unexpected exception from the sign-in must not leave the provider buttons disabled for good.
+    [Fact]
+    public async Task Provider_buttons_recover_from_unexpected_exceptions()
+    {
+        var hybrid = TemplateTestFixture.FileContent(
+            await Hybrid(Config(ExternalProviders.Google)), "Pages/Account/ExternalLoginButtons.razor");
+        Assert.Matches(new Regex(@"finally\s*\{[^}]*busy = false;", RegexOptions.Singleline), hybrid);
+        Assert.Contains("error = ExternalLoginMessages.SignInFailed;", hybrid);
+
+        var native = TemplateTestFixture.FileContent(
+            await Native(Config(ExternalProviders.Google, mauiNative: true)), "Account/LoginPage.xaml.cs");
+        Assert.Matches(new Regex(@"finally\s*\{[^}]*button\.IsEnabled = true;", RegexOptions.Singleline), native);
+        Assert.Contains("ErrorLabel.Text = ExternalLoginMessages.SignInFailed;", native);
+    }
+
     [Fact]
     public async Task MauiProgram_uses_ApiEndpoints()
     {

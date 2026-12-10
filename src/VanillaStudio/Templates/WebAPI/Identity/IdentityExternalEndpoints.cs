@@ -271,6 +271,11 @@ public static class IdentityExternalEndpoints
         {
             return null;
         }
+        catch (InvalidOperationException)
+        {
+            // A JSON content type whose charset names no known encoding.
+            return null;
+        }
     }
 
     private static bool IsS256Challenge(string? challenge) =>

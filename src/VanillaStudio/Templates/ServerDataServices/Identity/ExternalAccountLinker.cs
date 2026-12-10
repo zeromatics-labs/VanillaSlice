@@ -38,6 +38,10 @@ public abstract record ExternalLinkResult
 /// Lets a host vouch for (or reject) a provider's email. The first non-null answer wins.
 /// Generated projects register none; test harnesses register one for their fake provider.
 /// </summary>
+/// <remarks>
+/// Test seam — do not register in production. An implementation that answers <c>true</c> makes the
+/// linker trust that email: it links the login to an existing account with that address (rule 2).
+/// </remarks>
 public interface IExternalVerificationOverride
 {
     bool? IsVerified(ExternalLoginInfo info);

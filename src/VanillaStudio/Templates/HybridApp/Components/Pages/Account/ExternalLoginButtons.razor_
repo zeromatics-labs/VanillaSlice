@@ -49,9 +49,27 @@
         busy = true;
         error = null;
 
-        var result = await AuthStateProvider.LogInWithProviderAsync(provider);
-
-        busy = false;
+        IdentityResultDto result;
+        try
+        {
+            result = await AuthStateProvider.LogInWithProviderAsync(provider);
+        }
+        catch (OperationCanceledException)
+        {
+            // The user closing the browser is not an error: no message, and the form stays usable.
+            return;
+        }
+        catch (Exception)
+        {
+            // Anything unexpected: the generic message, never the exception's text.
+            error = ExternalLoginMessages.SignInFailed;
+            return;
+        }
+        finally
+        {
+            // Always re-enable the buttons, whatever happened above.
+            busy = false;
+        }
 
         if (result.Succeeded)
         {
