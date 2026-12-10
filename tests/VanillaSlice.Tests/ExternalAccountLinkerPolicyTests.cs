@@ -34,6 +34,7 @@ public class ExternalAccountLinkerPolicyTests : IClassFixture<LinkerProbeFixture
     [InlineData("rule4_web_google_unverified_flag_needs_email")]
     [InlineData("rule4_web_no_email_needs_email")]
     [InlineData("rule4_mobile_unverified_creates_unconfirmed_user")]
+    [InlineData("rule4_mobile_unverified_email_is_never_stored")]
     [InlineData("rule4_mobile_no_email_uses_placeholder")]
     [InlineData("rule5_web_unverified_match_conflicts")]
     [InlineData("rule5_mobile_unverified_match_conflicts")]

@@ -137,7 +137,14 @@ else
             externalLoginInfo.LoginProvider,
             externalLoginInfo.ProviderKey,
             isPersistent: false,
+{{#if (eq IncludeExternalLogin "False")}}
             bypassTwoFactor: true);
+{{/if}}
+{{#if (eq IncludeExternalLogin "True")}}
+            // Scaffold patch (see Account/SCAFFOLD-PATCHES.md): an already-linked login does NOT bypass
+            // two-factor. A provider linked before the owner turned 2FA on must not become a way around it.
+            bypassTwoFactor: false);
+{{/if}}
 
         if (result.Succeeded)
         {
@@ -154,6 +161,11 @@ else
             return;
         }
 {{#if (eq IncludeExternalLogin "True")}}
+        else if (result.RequiresTwoFactor)
+        {
+            RedirectToLoginWith2fa();
+            return;
+        }
 
         // Scaffold patch (see Account/SCAFFOLD-PATCHES.md): linking follows the policy shared with the
         // mobile callback, ExternalAccountLinker, instead of always asking for an email.
@@ -172,7 +184,7 @@ else
         {
             case ExternalLinkResult.SignedIn:
                 // The login is now linked. Sign in through Identity's own checks (lockout, confirmed
-                // account) and, unlike the already-linked case above, do NOT bypass two-factor: a login
+                // account) and, as in the already-linked case above, do NOT bypass two-factor: a login
                 // linked by email alone must not skip a second factor the account owner turned on.
                 var linkedResult = await SignInManager.ExternalLoginSignInAsync(
                     externalLoginInfo.LoginProvider,
@@ -187,9 +199,7 @@ else
                 }
                 else if (linkedResult.RequiresTwoFactor)
                 {
-                    RedirectManager.RedirectTo(
-                        "Account/LoginWith2fa",
-                        new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = false });
+                    RedirectToLoginWith2fa();
                 }
                 else if (linkedResult.IsLockedOut)
                 {
@@ -219,6 +229,15 @@ else
             Input.Email = externalLoginInfo.Principal.FindFirstValue(ClaimTypes.Email) ?? "";
         }
     }
+{{#if (eq IncludeExternalLogin "True")}}
+
+    // Identity has signed in the two-factor user cookie; LoginWith2fa finishes the sign-in. Not
+    // persistent, as the external sign-ins above are (isPersistent: false).
+    private void RedirectToLoginWith2fa() =>
+        RedirectManager.RedirectTo(
+            "Account/LoginWith2fa",
+            new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = false });
+{{/if}}
 
     private async Task OnValidSubmitAsync()
     {

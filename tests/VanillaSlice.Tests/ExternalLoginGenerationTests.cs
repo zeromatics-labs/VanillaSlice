@@ -292,6 +292,18 @@ public class ExternalLoginGenerationTests
         Assert.DoesNotContain("{{", page);
     }
 
+    // R18: no external sign-in on the page bypasses two-factor, the already-linked fast path included.
+    [Fact]
+    public async Task Web_external_login_never_bypasses_two_factor()
+    {
+        var page = TemplateTestFixture.FileContent(
+            await WebPortal(Config(ExternalProviders.Google)), "Account/Pages/ExternalLogin.razor");
+        Assert.DoesNotContain("bypassTwoFactor: true", page);
+        Assert.Equal(2, Regex.Matches(page, @"bypassTwoFactor: false\)").Count);
+        Assert.Contains("result.RequiresTwoFactor", page);
+        Assert.Contains("\"Account/LoginWith2fa\"", page);
+    }
+
     [Fact]
     public async Task Web_external_login_keeps_scaffold_flow_without_providers()
     {
@@ -299,6 +311,10 @@ public class ExternalLoginGenerationTests
             await WebPortal(Config(ExternalProviders.None)), "Account/Pages/ExternalLogin.razor");
         Assert.DoesNotContain("ExternalAccountLinker", page);
         Assert.Contains("ExternalLoginSignInAsync", page);
+        // Without a social provider the page is the unmodified scaffold, fast path included.
+        Assert.Contains("bypassTwoFactor: true);", page);
+        Assert.DoesNotContain("bypassTwoFactor: false", page);
+        Assert.DoesNotContain("RedirectToLoginWith2fa", page);
         Assert.DoesNotContain("{{", page);
     }
 

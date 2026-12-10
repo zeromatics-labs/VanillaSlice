@@ -106,7 +106,8 @@ public static class ExternalEmailVerification
 /// account has two-factor enabled or is locked out, which is a conflict (the owner links it from Manage → External
 /// logins after a full sign-in), so a provider account can never become a way around 2FA or a lockout.</item>
 /// <item>A verified email with no match creates a confirmed user.</item>
-/// <item>An unverified or missing email with no match: web asks for an email; mobile creates an unconfirmed user.</item>
+/// <item>An unverified or missing email with no match: web asks for an email; mobile creates an unconfirmed user
+/// whose user name and email are the placeholder <c>{providerKey}@{provider}.invalid</c>, never the unverified address.</item>
 /// <item>An unverified email matching an existing user is a conflict: never linked, never created.</item>
 /// </list>
 /// Two simultaneous first sign-ins with the same login race on the database's unique indexes; the
@@ -205,12 +206,15 @@ public sealed class ExternalAccountLinker(
             return new ExternalLinkResult.NeedsEmail(info);
         }
 
-        // Mobile cannot ask for an email. The account works, but stays unconfirmed and no email is
-        // sent to an address nobody has proven they own.
+        // Mobile cannot ask for an email. The account works, but stays unconfirmed under the placeholder
+        // {providerKey}@{provider}.invalid - never the unverified provider email (ruling R17). An account
+        // stored under someone else's address would squat it: that address's owner could not register,
+        // yet could later confirm the account and reset its password while this provider login still
+        // signs in to it.
         var mobileUser = await WriteOrJoinWinnerAsync(info, mode, async () =>
         {
-            var user = await CreateUserAsync(email ?? PlaceholderEmail(info), emailConfirmed: false, info);
-            Log(email is null ? "created_placeholder_mobile" : "created_unverified_mobile", provider, mode, user);
+            var user = await CreateUserAsync(PlaceholderEmail(info), emailConfirmed: false, info);
+            Log("created_placeholder_mobile", provider, mode, user);
             return user;
         });
         return new ExternalLinkResult.SignedIn(mobileUser);

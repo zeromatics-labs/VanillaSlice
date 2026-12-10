@@ -111,14 +111,38 @@ var scenarios = new Dictionary<string, Func<Probe, Task>>(StringComparer.Ordinal
         await p.ExpectUserCountAsync(0);
     },
 
-    // Rule 4 (mobile): create an unconfirmed user with the provider email and sign in.
+    // Rule 4 (mobile), ruling R17: an unverified email creates an unconfirmed user under the placeholder
+    // {providerKey}@{provider}.invalid - never under the unverified address - and signs in.
     ["rule4_mobile_unverified_creates_unconfirmed_user"] = async p =>
     {
         var r = await p.ResolveAsync(Info("Microsoft", "ms-3", "mobile@example.test", null), ExternalLinkMode.Mobile);
         p.Expect(r is ExternalLinkResult.SignedIn, $"expected SignedIn, got {r}");
-        var stored = await p.Users.FindByEmailAsync("mobile@example.test");
-        p.Expect(stored is not null && !stored.EmailConfirmed, "EmailConfirmed must be false");
-        await p.ExpectLoginsAsync(stored!, "Microsoft:ms-3");
+        var user = ((ExternalLinkResult.SignedIn)r).User;
+        p.Expect(user.Email == "ms-3@microsoft.invalid", $"expected placeholder email, got {user.Email}");
+        p.Expect(user.UserName == "ms-3@microsoft.invalid", $"expected placeholder user name, got {user.UserName}");
+        p.Expect(!user.EmailConfirmed, "EmailConfirmed must be false");
+        await p.ExpectUsersWithEmailAsync("mobile@example.test", 0);
+        await p.ExpectLoginsAsync(user, "Microsoft:ms-3");
+    },
+
+    // R17: the nOAuth squat. An unverified mobile sign-in claiming x@y.test (e.g. an Entra account whose
+    // unverified "mail" is someone else's address) must not create any account under that address, so its
+    // owner can still register it and no confirmation or reset flow can hand the attacker's login an account.
+    ["rule4_mobile_unverified_email_is_never_stored"] = async p =>
+    {
+        foreach (var (provider, key, verifiedClaim) in new[] { ("Microsoft", "entra-attacker", (string?)null), ("Google", "g-unverified", "false"), ("GitHub", "gh-unverified", "true") })
+        {
+            var r = await p.ResolveAsync(Info(provider, key, "x@y.test", verifiedClaim), ExternalLinkMode.Mobile);
+            p.Expect(r is ExternalLinkResult.SignedIn { User.EmailConfirmed: false }, $"{provider}: expected SignedIn(unconfirmed), got {r}");
+            p.Expect(await p.Users.FindByEmailAsync("x@y.test") is null, $"{provider}: a user was stored with Email x@y.test");
+            p.Expect(await p.Users.FindByNameAsync("x@y.test") is null, $"{provider}: a user was stored with UserName x@y.test");
+            await p.ExpectUsersWithEmailAsync("x@y.test", 0);
+        }
+        await p.ExpectUserCountAsync(3);
+
+        // The address's owner can still register it.
+        var owner = await p.CreateUserAsync("x@y.test", confirmed: false, password: true);
+        await p.ExpectLoginsAsync(owner);
     },
 
     // Rule 4 (mobile): no email -> placeholder {providerKey}@{provider}.invalid.
