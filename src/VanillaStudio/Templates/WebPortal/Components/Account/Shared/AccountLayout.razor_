@@ -1,0 +1,4 @@
+@inherits LayoutComponentBase
+@layout {{ProjectName}}.WebPortal.Client.Layout.MainLayout
+
+<div class="account-pages">@Body</div>

@@ -311,6 +311,98 @@ public class ExternalLoginGenerationTests
         Assert.Contains("ExternalAccountLinker", register);
     }
 
+    // ---- Account page styling (§6) --------------------------------------------------------------
+
+    /// <summary>Class names used by the scaffolded Account pages (dynamic alert-@x expanded).</summary>
+    private static readonly string[] AccountClassInventory =
+    [
+        "alert", "alert-danger", "alert-info", "alert-success", "alert-warning", "btn", "btn-danger",
+        "btn-lg", "btn-link", "btn-primary", "checkbox", "col-lg-3", "col-lg-4", "col-lg-6", "col-lg-9",
+        "col-lg-offset-2", "col-md-12", "col-md-4", "col-md-6", "col-xl-6", "control-label", "d-flex",
+        "darker-border-checkbox", "flex-column", "font-weight-bold", "form-check-input", "form-control",
+        "form-floating", "form-horizontal", "form-label", "glyphicon", "glyphicon-warning-sign", "h-100",
+        "input-group", "input-group-append", "input-group-text", "list", "mb-3", "mt-2", "mx-auto", "nav",
+        "nav-item", "nav-link", "nav-pills", "recovery-code", "row", "table", "text-danger", "text-info",
+        "text-secondary", "text-success", "w-100",
+    ];
+
+    private static Task<List<GeneratedFile>> PortalWith(UIFramework ui, bool auth = true)
+    {
+        var c = Config(ExternalProviders.Google, auth);
+        c.UIFramework = ui;
+        return WebPortal(c);
+    }
+
+    [Fact]
+    public async Task Account_pages_use_AccountLayout()
+    {
+        var files = await PortalWith(UIFramework.Bootstrap);
+        var layout = TemplateTestFixture.FileContent(files, "Account/Shared/AccountLayout.razor");
+        Assert.Contains("@inherits LayoutComponentBase", layout);
+        Assert.Contains("@layout Social.WebPortal.Client.Layout.MainLayout", layout);
+        Assert.Contains("<div class=\"account-pages\">@Body</div>", layout);
+        Assert.Contains("@layout AccountLayout", TemplateTestFixture.FileContent(files, "Account/Pages/_Imports.razor"));
+    }
+
+    [Fact]
+    public async Task ManageLayout_nests_in_AccountLayout()
+    {
+        var manage = TemplateTestFixture.FileContent(
+            await PortalWith(UIFramework.Bootstrap), "Account/Shared/ManageLayout.razor");
+        Assert.Contains("@layout AccountLayout", manage);
+        Assert.DoesNotContain("MainLayout", manage);
+    }
+
+    [Theory]
+    [InlineData(UIFramework.TailwindCSS)]
+    [InlineData(UIFramework.FluentUI)]
+    [InlineData(UIFramework.MudBlazor)]
+    [InlineData(UIFramework.Radzen)]
+    public async Task Account_css_rules_are_scoped(UIFramework ui)
+    {
+        var css = TemplateTestFixture.FileContent(await PortalWith(ui), "wwwroot/css/account.css");
+        Assert.DoesNotContain("{{", css);
+        var stripped = Regex.Replace(css, @"/\*.*?\*/", "", RegexOptions.Singleline);
+        // Selector lines sit at column 0 (declarations are indented; closing braces and @media wrappers are not rules).
+        var selectors = stripped.Split('\n').Select(l => l.TrimEnd('\r'))
+            .Where(l => l.Length > 0 && !char.IsWhiteSpace(l[0]) && l[0] != '}' && !l.StartsWith("@media")).ToList();
+        Assert.NotEmpty(selectors);
+        Assert.All(selectors, l => Assert.StartsWith(".account-pages", l));
+    }
+
+    [Theory]
+    [InlineData(UIFramework.TailwindCSS)]
+    [InlineData(UIFramework.FluentUI)]
+    public async Task Account_css_covers_inventory(UIFramework ui)
+    {
+        var css = TemplateTestFixture.FileContent(await PortalWith(ui), "wwwroot/css/account.css");
+        foreach (var cls in AccountClassInventory)
+            Assert.Matches(new Regex(@"\." + Regex.Escape(cls) + @"(?![\w-])"), css);
+    }
+
+    [Fact]
+    public async Task Account_css_wiring_per_framework()
+    {
+        // Tailwind compiles account.css into app-tailwind.css (raw @apply is never served);
+        // every other framework links it directly under the auth gate.
+        var tw = await PortalWith(UIFramework.TailwindCSS);
+        Assert.Contains("@import \"../wwwroot/css/account.css\"", TemplateTestFixture.FileContent(tw, "Styles/app.css"));
+        Assert.DoesNotContain("account.css", TemplateTestFixture.FileContent(tw, "Components/App.razor"));
+
+        foreach (var ui in new[] { UIFramework.Bootstrap, UIFramework.FluentUI, UIFramework.MudBlazor, UIFramework.Radzen })
+        {
+            var app = TemplateTestFixture.FileContent(await PortalWith(ui), "Components/App.razor");
+            Assert.Contains("css/account.css", app);
+        }
+
+        // Auth off: no account.css, no link, no import.
+        var off = await PortalWith(UIFramework.TailwindCSS, auth: false);
+        Assert.False(TemplateTestFixture.HasFile(off, "css/account.css"));
+        Assert.DoesNotContain("account.css", TemplateTestFixture.FileContent(off, "Styles/app.css"));
+        var offBs = await PortalWith(UIFramework.Bootstrap, auth: false);
+        Assert.DoesNotContain("account.css", TemplateTestFixture.FileContent(offBs, "Components/App.razor"));
+    }
+
     // ---- Mobile endpoints on WebAPI (§5.4) ------------------------------------------------------
 
     [Theory]

@@ -39,6 +39,16 @@ namespace ZKnow.VanillaStudio.Models
                 // Email senders only exist with authentication; "None" keeps the template engine
                 // from emitting registrations (templates cannot nest an auth check around them).
                 ["EmailProvider"] = c.IncludeAuthentication ? c.EmailProvider.ToString() : "None",
+                // Account page stylesheet (spec §6): which block of account.css applies, and whether App.razor links it.
+                // Tailwind compiles account.css into app-tailwind.css instead of linking it; templates cannot nest checks.
+                ["AccountCssFlavor"] = c.UIFramework switch
+                {
+                    UIFramework.Bootstrap => "Bootstrap",
+                    UIFramework.TailwindCSS => "Tailwind",
+                    UIFramework.FluentUI => "Fluent",
+                    _ => "Neutral",
+                },
+                ["AccountCssLink"] = c.IncludeAuthentication && c.UIFramework != UIFramework.TailwindCSS ? "True" : "False",
             };
         }
 

@@ -1,3 +1,7 @@
+{{#if (eq IncludeAuthentication "True")}}
+@import "../wwwroot/css/account.css";
+{{/if}}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
