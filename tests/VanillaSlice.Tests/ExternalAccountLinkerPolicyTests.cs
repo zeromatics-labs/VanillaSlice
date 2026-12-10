@@ -1,4 +1,5 @@
 using Xunit;
+using Xunit.Abstractions;
 using ZKnow.VanillaStudio.Models;
 
 namespace VanillaSlice.Tests;
@@ -14,8 +15,13 @@ namespace VanillaSlice.Tests;
 public class ExternalAccountLinkerPolicyTests : IClassFixture<LinkerProbeFixture>
 {
     private readonly LinkerProbeFixture _probe;
+    private readonly ITestOutputHelper _output;
 
-    public ExternalAccountLinkerPolicyTests(LinkerProbeFixture probe) => _probe = probe;
+    public ExternalAccountLinkerPolicyTests(LinkerProbeFixture probe, ITestOutputHelper output)
+    {
+        _probe = probe;
+        _output = output;
+    }
 
     [Theory]
     [InlineData("rule1_linked_login_signs_in")]
@@ -34,10 +40,18 @@ public class ExternalAccountLinkerPolicyTests : IClassFixture<LinkerProbeFixture
     [InlineData("microsoft_email_verified_claim_is_ignored")]
     [InlineData("unknown_provider_is_unverified")]
     [InlineData("override_can_deny_verification")]
+    [InlineData("rule2_two_factor_account_conflicts")]
+    [InlineData("rule2_locked_out_account_conflicts")]
+    [InlineData("concurrent_first_login_real")]
+    [InlineData("race_create_db_conflict_joins_linked_winner")]
+    [InlineData("race_create_duplicate_result_joins_linked_winner")]
+    [InlineData("race_add_login_joins_linked_winner")]
+    [InlineData("race_lost_before_winner_links_throws_link_exception")]
     public async Task Linking_policy(string scenario)
     {
         var dll = await _probe.GetProbeDllAsync();
         var (exitCode, output) = await DotNetProcessRunner.RunAsync("dotnet", $"\"{dll}\" {scenario}", Path.GetDirectoryName(dll)!);
+        _output.WriteLine(output);
         Assert.True(exitCode == 0, $"Scenario {scenario} failed (exit {exitCode}):{Environment.NewLine}{output}");
     }
 }

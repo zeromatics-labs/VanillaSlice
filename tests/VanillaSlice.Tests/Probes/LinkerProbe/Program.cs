@@ -178,6 +178,134 @@ var scenarios = new Dictionary<string, Func<Probe, Task>>(StringComparer.Ordinal
         p.Expect(r is ExternalLinkResult.Conflict, $"expected Conflict, got {r}");
         await p.ExpectLoginsAsync(user);
     },
+
+    // R13: a verified email must not auto-link an account protected by two-factor; otherwise the next
+    // sign-in (already-linked fast path, which bypasses 2FA) would skip the second factor for good.
+    ["rule2_two_factor_account_conflicts"] = async p =>
+    {
+        var user = await p.CreateUserAsync("tfa@example.test", confirmed: true, password: true);
+        p.Expect((await p.Users.SetTwoFactorEnabledAsync(user, true)).Succeeded, "enable 2FA");
+        var info = Info("Google", "g-tfa", "tfa@example.test", "true");
+        foreach (var mode in new[] { ExternalLinkMode.Web, ExternalLinkMode.Web, ExternalLinkMode.Mobile })
+        {
+            var r = await p.ResolveAsync(info, mode);
+            p.Expect(r is ExternalLinkResult.Conflict { ProviderDisplayName: "Google" }, $"{mode}: expected Conflict, got {r}");
+            await p.ExpectLoginsAsync(user);
+        }
+        await p.ExpectLoginRowCountAsync(0);
+    },
+
+    // R13: likewise for a locked-out account.
+    ["rule2_locked_out_account_conflicts"] = async p =>
+    {
+        var user = await p.CreateUserAsync("locked@example.test", confirmed: true, password: true);
+        p.Expect((await p.Users.SetLockoutEnabledAsync(user, true)).Succeeded, "enable lockout");
+        p.Expect((await p.Users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddHours(1))).Succeeded, "lock out");
+        var info = Info("Apple", "001.locked", "locked@example.test", "true");
+        foreach (var mode in new[] { ExternalLinkMode.Web, ExternalLinkMode.Web, ExternalLinkMode.Mobile })
+        {
+            var r = await p.ResolveAsync(info, mode);
+            p.Expect(r is ExternalLinkResult.Conflict, $"{mode}: expected Conflict, got {r}");
+            await p.ExpectLoginsAsync(user);
+        }
+        await p.ExpectLoginRowCountAsync(0);
+    },
+
+    // Concurrency, real: two first sign-ins for the same new login run at the same time in separate
+    // scopes (separate DbContexts and connections). Each must return SignedIn or throw
+    // ExternalLinkException - nothing else - and exactly one user and one login row may exist.
+    ["concurrent_first_login_real"] = async p =>
+    {
+        const int Rounds = 20;
+        int bothSignedIn = 0, oneLinkException = 0;
+        for (var i = 0; i < Rounds; i++)
+        {
+            var email = $"race{i}@example.test";
+            var info = Info("Google", $"g-race-{i}", email, "true");
+            var mode = i % 2 == 0 ? ExternalLinkMode.Web : ExternalLinkMode.Mobile;
+            using var gate = new ManualResetEventSlim(false);
+            var calls = Enumerable.Range(0, 2).Select(_ => Task.Run(async () =>
+            {
+                gate.Wait();
+                try { return (Result: await p.ResolveAsync(info, mode), Error: (ExternalLinkException?)null); }
+                catch (ExternalLinkException ex) { return (Result: (ExternalLinkResult?)null, Error: ex); }
+            })).ToArray();
+            gate.Set();
+            var outcomes = await Task.WhenAll(calls);
+
+            var signedIn = outcomes.Where(o => o.Result is ExternalLinkResult.SignedIn).Select(o => ((ExternalLinkResult.SignedIn)o.Result!).User.Id).ToList();
+            p.Expect(signedIn.Count >= 1, $"round {i}: no call signed in ({string.Join("; ", outcomes.Select(o => o.Error?.ReasonCode ?? o.Result?.GetType().Name))})");
+            p.Expect(signedIn.Distinct().Count() == 1, $"round {i}: the calls signed in to different users");
+            p.Expect(outcomes.All(o => o.Result is ExternalLinkResult.SignedIn || o.Error is not null), $"round {i}: unexpected result");
+            await p.ExpectUsersWithEmailAsync(email, 1);
+            await p.ExpectLoginRowCountAsync(i + 1);
+            if (signedIn.Count == 2) bothSignedIn++; else oneLinkException++;
+        }
+        Console.WriteLine($"  concurrent rounds: {Rounds}, both signed in: {bothSignedIn}, one ExternalLinkException: {oneLinkException}");
+    },
+
+    // Concurrency, deterministic (test seam): the winner finishes create+link inside this request's
+    // check-then-insert window and this request's INSERT then hits the unique user-name index
+    // (DbUpdateException). The loser returns the winner's account, and its DbContext stays usable.
+    ["race_create_db_conflict_joins_linked_winner"] = async p =>
+    {
+        var info = Info("Google", "g-race-db", "racedb@example.test", "true");
+        var hook = new RaceHook { BypassChecks = true, BeforeCreate = () => p.ResolveAsync(info, ExternalLinkMode.Web) };
+        var r = await p.ResolveRacingAsync(info, ExternalLinkMode.Web, hook, async (users, result) =>
+        {
+            // A later SaveChanges in the same request must not retry the losing INSERT.
+            var user = ((ExternalLinkResult.SignedIn)result).User;
+            p.Expect((await users.UpdateSecurityStampAsync(user)).Succeeded, "the request's DbContext must remain usable");
+        });
+        p.Expect(r is ExternalLinkResult.SignedIn, $"expected SignedIn, got {r}");
+        p.Expect(hook.Fired, "the race seam did not fire");
+        await p.ExpectUsersWithEmailAsync("racedb@example.test", 1);
+        await p.ExpectLoginRowCountAsync(1);
+    },
+
+    // Same window, but Identity's own duplicate check sees the winner first (failed IdentityResult).
+    ["race_create_duplicate_result_joins_linked_winner"] = async p =>
+    {
+        var info = Info("Apple", "001.race-dup", "racedup@example.test", "true");
+        var hook = new RaceHook { BypassChecks = false, BeforeCreate = () => p.ResolveAsync(info, ExternalLinkMode.Mobile) };
+        var r = await p.ResolveRacingAsync(info, ExternalLinkMode.Mobile, hook);
+        p.Expect(r is ExternalLinkResult.SignedIn, $"expected SignedIn, got {r}");
+        p.Expect(hook.Fired, "the race seam did not fire");
+        await p.ExpectUsersWithEmailAsync("racedup@example.test", 1);
+        await p.ExpectLoginRowCountAsync(1);
+    },
+
+    // Rule 2 race: the winner links the login to the existing user just before this request does.
+    ["race_add_login_joins_linked_winner"] = async p =>
+    {
+        await p.CreateUserAsync("racelink@example.test", confirmed: true);
+        var info = Info("Google", "g-race-link", "racelink@example.test", "true");
+        var hook = new RaceHook { BypassChecks = true, BeforeAddLogin = () => p.ResolveAsync(info, ExternalLinkMode.Web) };
+        var r = await p.ResolveRacingAsync(info, ExternalLinkMode.Web, hook);
+        p.Expect(r is ExternalLinkResult.SignedIn, $"expected SignedIn, got {r}");
+        p.Expect(hook.Fired, "the race seam did not fire");
+        await p.ExpectLoginRowCountAsync(1);
+    },
+
+    // The winner has created the user but not linked the login yet: the loser cannot name an owner,
+    // so it throws ExternalLinkException (callers show a retry message) - never a raw DbUpdateException.
+    ["race_lost_before_winner_links_throws_link_exception"] = async p =>
+    {
+        var info = Info("Google", "g-race-early", "raceearly@example.test", "true");
+        var hook = new RaceHook { BypassChecks = true, BeforeCreate = () => p.CreateUserAsync("raceearly@example.test", confirmed: true) };
+        try
+        {
+            var r = await p.ResolveRacingAsync(info, ExternalLinkMode.Web, hook);
+            p.Expect(false, $"expected ExternalLinkException, got {r}");
+        }
+        catch (ExternalLinkException ex)
+        {
+            p.Expect(ex.ReasonCode.StartsWith("concurrent_first_login", StringComparison.Ordinal), $"reason code: {ex.ReasonCode}");
+        }
+        p.Expect(hook.Fired, "the race seam did not fire");
+        await p.ExpectUsersWithEmailAsync("raceearly@example.test", 1);
+        await p.ExpectLoginRowCountAsync(0);
+    },
 };
 
 var name = args[0];
@@ -247,7 +375,7 @@ sealed class Probe(string dbPath, ListLoggerProvider logs)
         _scope = _root.CreateScope();
     }
 
-    private ServiceProvider Build(IExternalVerificationOverride[] overrides)
+    private ServiceProvider Build(IExternalVerificationOverride[] overrides, Action<IServiceCollection>? configure = null)
     {
         var services = new ServiceCollection();
         services.AddLogging(b => b.SetMinimumLevel(LogLevel.Trace).AddProvider(logs));
@@ -256,8 +384,46 @@ sealed class Probe(string dbPath, ListLoggerProvider logs)
             .AddEntityFrameworkStores<AppDbContext>();
         foreach (var o in overrides) services.AddSingleton(o);
         services.AddScoped<ExternalAccountLinker>();
+        configure?.Invoke(services);
         return services.BuildServiceProvider(validateScopes: true);
     }
+
+    /// <summary>
+    /// Resolves with <see cref="RacingUserManager"/> (the test seam) in place of UserManager, then runs
+    /// <paramref name="after"/> in the same scope, i.e. with the same DbContext the linker used.
+    /// </summary>
+    public async Task<ExternalLinkResult> ResolveRacingAsync(ExternalLoginInfo info, ExternalLinkMode mode, RaceHook hook,
+        Func<UserManager<ApplicationUser>, ExternalLinkResult, Task>? after = null)
+    {
+        await using var root = Build([], s =>
+        {
+            s.AddSingleton(hook);
+            s.AddScoped<UserManager<ApplicationUser>, RacingUserManager>();
+        });
+        using var scope = root.CreateScope();
+        var result = await scope.ServiceProvider.GetRequiredService<ExternalAccountLinker>().ResolveAsync(info, mode);
+        if (after is not null)
+            await after(scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(), result);
+        return result;
+    }
+
+    public async Task ExpectLoginRowCountAsync(int expected)
+    {
+        await using var db = NewDb();
+        var count = await db.UserLogins.CountAsync();
+        Expect(count == expected, $"expected {expected} AspNetUserLogins row(s), found {count}");
+    }
+
+    public async Task ExpectUsersWithEmailAsync(string email, int expected)
+    {
+        await using var db = NewDb();
+        var normalized = email.ToUpperInvariant();
+        var count = await db.Users.CountAsync(u => u.NormalizedEmail == normalized);
+        Expect(count == expected, $"expected {expected} user(s) with the email, found {count}");
+    }
+
+    private AppDbContext NewDb() =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite($"Data Source={dbPath};Pooling=False").Options);
 
     public async Task<ApplicationUser> CreateUserAsync(string email, bool confirmed, bool password = false)
     {
@@ -302,6 +468,67 @@ sealed class Probe(string dbPath, ListLoggerProvider logs)
     public void Expect(bool condition, string message)
     {
         if (!condition) throw new ProbeFailure(message);
+    }
+}
+
+/// <summary>Test seam: what the "winner" request does inside this request's check-then-write window.</summary>
+sealed class RaceHook
+{
+    public Func<Task>? BeforeCreate { get; set; }
+    public Func<Task>? BeforeAddLogin { get; set; }
+    /// <summary>Skip Identity's own duplicate checks so the write reaches the database's unique indexes.</summary>
+    public bool BypassChecks { get; set; }
+    public bool Fired { get; set; }
+}
+
+/// <summary>
+/// UserManager whose CreateAsync/AddLoginAsync first let a concurrent "winner" run to completion,
+/// reproducing the window between the linker's lookups and its writes.
+/// </summary>
+sealed class RacingUserManager(
+    RaceHook hook,
+    IUserStore<ApplicationUser> store,
+    Microsoft.Extensions.Options.IOptions<IdentityOptions> optionsAccessor,
+    IPasswordHasher<ApplicationUser> passwordHasher,
+    IEnumerable<IUserValidator<ApplicationUser>> userValidators,
+    IEnumerable<IPasswordValidator<ApplicationUser>> passwordValidators,
+    ILookupNormalizer keyNormalizer,
+    IdentityErrorDescriber errors,
+    IServiceProvider services,
+    ILogger<UserManager<ApplicationUser>> logger)
+    : UserManager<ApplicationUser>(store, optionsAccessor, passwordHasher, userValidators, passwordValidators,
+        keyNormalizer, errors, services, logger)
+{
+    public override async Task<IdentityResult> CreateAsync(ApplicationUser user)
+    {
+        if (hook.BeforeCreate is { } winner)
+        {
+            hook.BeforeCreate = null;
+            hook.Fired = true;
+            await winner();
+        }
+        if (!hook.BypassChecks) return await base.CreateAsync(user);
+
+        // What base.CreateAsync does, minus the validators' duplicate check.
+        user.SecurityStamp = Guid.NewGuid().ToString("N");
+        await UpdateNormalizedUserNameAsync(user);
+        await UpdateNormalizedEmailAsync(user);
+        return await Store.CreateAsync(user, CancellationToken);
+    }
+
+    public override async Task<IdentityResult> AddLoginAsync(ApplicationUser user, UserLoginInfo login)
+    {
+        if (hook.BeforeAddLogin is { } winner)
+        {
+            hook.BeforeAddLogin = null;
+            hook.Fired = true;
+            await winner();
+        }
+        if (!hook.BypassChecks) return await base.AddLoginAsync(user, login);
+
+        // What base.AddLoginAsync does, minus its "already associated" lookup.
+        await ((IUserLoginStore<ApplicationUser>)Store).AddLoginAsync(user, login, CancellationToken);
+        return await UpdateUserAsync(user);
     }
 }
 
