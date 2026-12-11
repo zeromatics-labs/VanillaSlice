@@ -25,7 +25,7 @@ marketed for adoption. The page must:
 | Primary CTA | "Generate Your Project" → `/wizard`. |
 | Visual style | Clean .NET-modern (violet/purple palette, crisp cards, code samples). |
 | Hero/OG imagery | CSS-styled "generated slice tree" code visual; placeholder `og-image.png` reference to swap later. |
-| Canonical domain | `https://vanillaslice.dev` |
+| Canonical domain | `https://vanillaslice.online` |
 | GitHub link | `https://github.com/zero-know/VanillaSlice` |
 
 ## Why these decisions
@@ -78,7 +78,7 @@ Placed in `Home.razor` via `<PageTitle>` and `<HeadContent>`:
 - **Meta keywords** (included per request, low ranking weight): vertical slice architecture,
   clean architecture, .NET templates, Blazor templates, MAUI templates, free code generator,
   SOLID, open source, C#, CRUD scaffolding.
-- **Canonical**: `https://vanillaslice.dev/`
+- **Canonical**: `https://vanillaslice.online/`
 - **robots** meta: `index, follow`.
 - **Open Graph**: `og:type=website`, `og:title`, `og:description`, `og:url`,
   `og:image` (→ `/og-image.png`), `og:site_name`.

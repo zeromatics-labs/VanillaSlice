@@ -5,7 +5,7 @@ VanillaSlice is a .NET-first framework that blends Clean Architecture with Verti
 
 # VanillaStudio
 
-🚀 A comprehensive .NET project generator that creates enterprise-ready applications with multiple platform support, modern UI frameworks, and integrated services. Along with projects, a SliceFactory is generated as per selected options to generated feature slice everytime you need a new featrue. [Access online hosted version here](https://vanillaslice.dev/)
+🚀 A comprehensive .NET project generator that creates enterprise-ready applications with multiple platform support, modern UI frameworks, and integrated services. Along with projects, a SliceFactory is generated as per selected options to generated feature slice everytime you need a new featrue. [Access online hosted version here](https://vanillaslice.online/)
 
 # SliceFactory
 SliceFactory generates end-to-end feature slices—Listing and Form—each containing Razor/XAML UI, ViewModels, business models, a typed client service (via HttpClient), a server-side controller, and a server-side service with the actual business logic and queries. All code is plain C# and SOLID by default: the factory enforces structure through interfaces and generates safe, empty stubs so you focus on domain logic, not plumbing. Everything comes pre-wired (DI, routing, endpoints). Just add fields/properties to your models and UI, implement the query/commands, and your slice is ready.
