@@ -325,17 +325,17 @@
                                                 </div>
                                             </div>
                                             <div class="col-md-4">
-                                                <div class="card border-primary @(config.DotNetVersion == DotNetVersion.Net9 ? "bg-primary bg-opacity-10 border-2" : "")">
+                                                <div class="card border-primary @(config.DotNetVersion == DotNetVersion.Net11 ? "bg-primary bg-opacity-10 border-2" : "")">
                                                     <div class="card-body">
                                                         <div class="form-check">
-                                                            <InputRadio id="dotnet9" class="form-check-input" Value="@DotNetVersion.Net9" />
-                                                            <label class="form-check-label" for="dotnet9">
-                                                                <strong>.NET 9</strong>
+                                                            <InputRadio id="dotnet11" class="form-check-input" Value="@DotNetVersion.Net11" />
+                                                            <label class="form-check-label" for="dotnet11">
+                                                                <strong>.NET 11</strong>
                                                                 <span class="badge bg-secondary ms-2 small">STS</span>
                                                             </label>
                                                         </div>
                                                         <p class="small text-muted mt-2 mb-0">
-                                                            <code>net9.0</code> · STS
+                                                            <code>net11.0</code> · STS
                                                         </p>
                                                     </div>
                                                 </div>
@@ -472,6 +472,38 @@
                                         <div class="mb-3">
                                             <label for="emailFrom" class="form-label">From Address</label>
                                             <InputText id="emailFrom" class="form-control" @bind-Value="config.EmailFromAddress" />
+                                        </div>
+                                        <div class="mb-3">
+                                            <label class="form-label">Social Sign-in</label>
+                                            <div class="form-check">
+                                                <input id="providerGoogle" type="checkbox" class="form-check-input"
+                                                       checked="@HasProvider(ExternalProviders.Google)"
+                                                       @onchange="e => SetProvider(ExternalProviders.Google, e)" />
+                                                <label class="form-check-label" for="providerGoogle">Google</label>
+                                            </div>
+                                            <div class="form-check">
+                                                <input id="providerMicrosoft" type="checkbox" class="form-check-input"
+                                                       checked="@HasProvider(ExternalProviders.Microsoft)"
+                                                       @onchange="e => SetProvider(ExternalProviders.Microsoft, e)" />
+                                                <label class="form-check-label" for="providerMicrosoft">Microsoft</label>
+                                            </div>
+                                            <div class="form-check">
+                                                <input id="providerApple" type="checkbox" class="form-check-input"
+                                                       checked="@config.EffectiveExternalProviders.HasFlag(ExternalProviders.Apple)"
+                                                       disabled="@config.IsAppleForced"
+                                                       @onchange="e => SetProvider(ExternalProviders.Apple, e)" />
+                                                <label class="form-check-label" for="providerApple">Apple</label>
+                                                @if (config.IsAppleForced)
+                                                {
+                                                    <div class="form-text">
+                                                        Required by App Store Review Guideline 4.8 when another social sign-in is offered in an iOS app.
+                                                    </div>
+                                                }
+                                            </div>
+                                            <div class="form-text">
+                                                A provider is active once its keys are set in user secrets. Without keys the app still runs: the web login page hides that provider's button, while the MAUI apps show every selected provider and report "This sign-in option isn't configured on the server."
+                                                Microsoft sign-ins never link to an existing account by email.
+                                            </div>
                                         </div>
                                     }
 
@@ -611,6 +643,10 @@
                                         @if (config.IncludeAuthentication)
                                         {
                                             <li><i class="bi bi-check-circle-fill text-success"></i> Authentication & Identity</li>
+                                            @if (config.EffectiveExternalProviders != ExternalProviders.None)
+                                            {
+                                                <li><i class="bi bi-check-circle-fill text-success"></i> Social Sign-in (@config.EffectiveExternalProviders)</li>
+                                            }
                                         }
                                         @if (config.IncludeDatabase)
                                         {
@@ -818,6 +854,16 @@
         {
             currentStep--;
         }
+    }
+
+    // Social sign-in checkboxes over the ExternalProviders flags enum
+    private bool HasProvider(ExternalProviders provider) => config.ExternalProviders.HasFlag(provider);
+
+    private void SetProvider(ExternalProviders provider, ChangeEventArgs e)
+    {
+        config.ExternalProviders = e.Value is true
+            ? config.ExternalProviders | provider
+            : config.ExternalProviders & ~provider;
     }
 
     // Helper methods for UI

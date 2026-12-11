@@ -1,8 +1,10 @@
+{{#if (eq IncludeAuthentication "True")}}using Microsoft.AspNetCore.Authorization;{{/if}}
 using Microsoft.AspNetCore.Mvc;
 using {{RootNamespace}}.ServiceContracts.Features.__moduleNamespace__;
 
 namespace __projectNamespace__;
 
+{{#if (eq IncludeAuthentication "True")}}__authorizeAttribute__{{/if}}
 [ApiController]
 [Route("api/[controller]")]
 public class __ComponentPrefix__SelectListController : ControllerBase, I__ComponentPrefix__SelectListDataService

@@ -22,6 +22,8 @@ public class IdentityGenerationTests
         ["UserSecretsId"] = "test-secrets-id",
         ["UIFramework"] = uiFramework,
         ["DatabaseProvider"] = databaseProvider,
+        // The checked-in migration matches SqlServer + auth + sample data only.
+        ["UseShippedMigrations"] = includeAuth && databaseProvider == "SqlServer" ? "True" : "False",
         ["EmailProvider"] = "Dev",
         ["EmailFromAddress"] = "noreply@localhost",
     };
@@ -116,6 +118,8 @@ public class IdentityGenerationTests
         ["TargetFramework"] = "net10.0",
         ["AspNetCoreVersion"] = "10.0.0",
         ["DatabaseProvider"] = "SqlServer",
+        ["IncludeAuthentication"] = "True",
+        ["UseShippedMigrations"] = "True",
         ["EmailProvider"] = "Dev",
         ["EmailFromAddress"] = "noreply@localhost",
     };
@@ -303,9 +307,12 @@ public class IdentityGenerationTests
         var mauiProgram = TemplateTestFixture.FileContent(files, "MauiProgram.cs");
 
         // localhost is unreachable from the Android emulator; it needs 10.0.2.2.
-        Assert.Contains("#if ANDROID", mauiProgram);
-        Assert.Contains("new Uri(\"https://10.0.2.2:7202\")", mauiProgram);
-        Assert.Contains("new Uri(\"https://localhost:7202\")", mauiProgram);
+        // The address now lives in one place (Services/ApiEndpoints.cs), which MauiProgram uses.
+        Assert.Contains("ApiEndpoints.BaseAddress", mauiProgram);
+        var endpoints = TemplateTestFixture.FileContent(files, "Services/ApiEndpoints.cs");
+        Assert.Contains("#if ANDROID", endpoints);
+        Assert.Contains("new Uri(\"https://10.0.2.2:7202\")", endpoints);
+        Assert.Contains("new Uri(\"https://localhost:7202\")", endpoints);
     }
 
     [Fact]
@@ -313,9 +320,10 @@ public class IdentityGenerationTests
     {
         var files = TemplateTestFixture.Generate("MauiNativeApp", MauiNativeAppParams());
         var mauiProgram = TemplateTestFixture.FileContent(files, "MauiProgram.cs");
-
-        Assert.Contains("#if ANDROID", mauiProgram);
-        Assert.Contains("new Uri(\"https://10.0.2.2:7202\")", mauiProgram);
+        Assert.Contains("ApiEndpoints.BaseAddress", mauiProgram);
+        var endpoints = TemplateTestFixture.FileContent(files, "Services/ApiEndpoints.cs");
+        Assert.Contains("#if ANDROID", endpoints);
+        Assert.Contains("new Uri(\"https://10.0.2.2:7202\")", endpoints);
     }
 
     [Fact]

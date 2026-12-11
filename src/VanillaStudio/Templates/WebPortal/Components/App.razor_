@@ -32,6 +32,10 @@
     {{/if}}
 
 
+    {{#if (eq AccountCssLink "True")}}
+    <link rel="stylesheet" href="@Assets["css/account.css"]" />
+    {{/if}}
+
     <link rel="stylesheet" href="@Assets["{{ProjectName}}.WebPortal.styles.css"]" />
     <ImportMap />
     <link rel="icon" type="image/png" href="favicon.png" />

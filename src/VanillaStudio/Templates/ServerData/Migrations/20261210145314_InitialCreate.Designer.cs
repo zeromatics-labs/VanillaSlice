@@ -12,7 +12,7 @@ using {{ProjectName}}.Server.Data;
 namespace {{ProjectName}}.Server.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20250828043201_InitialCreate")]
+    [Migration("20261210145314_InitialCreate")]
     partial class InitialCreate
     {
         /// <inheritdoc />
@@ -20,7 +20,7 @@ namespace {{ProjectName}}.Server.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.8")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -223,7 +223,7 @@ namespace {{ProjectName}}.Server.Data.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
-            modelBuilder.Entity("{{ProjectName}}.Server.Data.EF.Product", b =>
+            modelBuilder.Entity("{{ProjectName}}.Server.Data.Product", b =>
                 {
                     b.Property<string>("Id")
                         .HasMaxLength(100)

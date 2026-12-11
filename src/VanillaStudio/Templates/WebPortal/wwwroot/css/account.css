@@ -1,0 +1,633 @@
+/* Account pages (Identity scaffold) styling. Every rule is scoped under .account-pages so it never
+   leaks into the rest of the app. The scaffold markup uses Bootstrap class names; this file
+   maps them onto the project's UI framework. */
+{{#if (eq AccountCssFlavor "Bootstrap")}}
+/* Bootstrap already styles the Account pages; nothing to add. */
+{{/if}}
+{{#if (eq AccountCssFlavor "Tailwind")}}
+/* Compiled into app-tailwind.css (Styles/app.css imports this file), so @apply resolves. */
+.account-pages {
+    @apply w-full max-w-5xl px-4 py-6 text-gray-900;
+    margin-left: auto;
+    margin-right: auto;
+}
+.account-pages h1 {
+    @apply mb-4 text-3xl font-semibold tracking-tight;
+}
+.account-pages h2 {
+    @apply mb-2 text-xl font-semibold;
+}
+.account-pages h3 {
+    @apply mb-2 text-lg font-semibold;
+}
+.account-pages hr {
+    @apply my-4 border-gray-200;
+}
+.account-pages a {
+    @apply text-blue-600 hover:text-blue-800 hover:underline;
+}
+.account-pages p {
+    @apply mb-2;
+}
+.account-pages .row {
+    @apply flex flex-wrap gap-y-6 -mx-3;
+}
+.account-pages .col-lg-3,
+.account-pages .col-lg-4,
+.account-pages .col-lg-6,
+.account-pages .col-lg-9,
+.account-pages .col-md-4,
+.account-pages .col-md-6,
+.account-pages .col-md-12,
+.account-pages .col-xl-6 {
+    @apply w-full px-3;
+}
+.account-pages .col-lg-3 {
+    @apply lg:w-1/4;
+}
+.account-pages .col-lg-4 {
+    @apply lg:w-1/3;
+}
+.account-pages .col-lg-6 {
+    @apply lg:w-1/2;
+}
+.account-pages .col-lg-9 {
+    @apply lg:w-3/4;
+}
+.account-pages .col-md-4 {
+    @apply md:w-1/3;
+}
+.account-pages .col-md-6 {
+    @apply md:w-1/2;
+}
+.account-pages .col-md-12 {
+    @apply md:w-full;
+}
+.account-pages .col-xl-6 {
+    @apply xl:w-1/2;
+}
+.account-pages .col-lg-offset-2 {
+    @apply lg:ml-[8.333333%];
+}
+.account-pages .form-floating {
+    @apply flex flex-col;
+}
+.account-pages .form-floating > label {
+    @apply order-first;
+}
+.account-pages .form-control {
+    @apply block w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500;
+}
+.account-pages .form-label,
+.account-pages .control-label {
+    @apply mb-1 block text-sm font-medium text-gray-700;
+}
+.account-pages .checkbox {
+    @apply flex items-center;
+}
+.account-pages .form-check-input,
+.account-pages .darker-border-checkbox {
+    @apply mr-2 h-4 w-4 rounded border-gray-400 text-blue-600 focus:ring-blue-500;
+}
+.account-pages .form-horizontal {
+    margin-top: 0.5rem;
+}
+.account-pages .input-group {
+    @apply relative;
+}
+.account-pages .input-group-append {
+    @apply mt-1;
+}
+.account-pages .input-group-text {
+    @apply inline-flex items-center text-sm;
+}
+.account-pages .btn {
+    @apply inline-flex cursor-pointer items-center justify-center rounded-md border px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2;
+}
+.account-pages .btn-lg {
+    @apply px-5 py-3 text-base;
+}
+.account-pages .btn-primary {
+    @apply border-blue-600 bg-blue-600 text-white hover:bg-blue-700 hover:text-white hover:no-underline focus:ring-blue-500;
+}
+.account-pages .btn-danger {
+    @apply border-red-600 bg-red-600 text-white hover:bg-red-700 focus:ring-red-500;
+}
+.account-pages .btn-link {
+    @apply border-transparent bg-transparent text-blue-600 hover:underline focus:ring-blue-500;
+}
+.account-pages .alert {
+    @apply mb-4 rounded-md border px-4 py-3 text-sm;
+}
+.account-pages .alert-success {
+    @apply border-green-200 bg-green-50 text-green-800;
+}
+.account-pages .alert-danger {
+    @apply border-red-200 bg-red-50 text-red-800;
+}
+.account-pages .alert-info {
+    @apply border-blue-200 bg-blue-50 text-blue-800;
+}
+.account-pages .alert-warning {
+    @apply border-yellow-200 bg-yellow-50 text-yellow-800;
+}
+.account-pages .text-danger {
+    @apply text-sm text-red-600;
+}
+.account-pages .text-success {
+    @apply text-green-600;
+}
+.account-pages .text-info {
+    @apply text-blue-600;
+}
+.account-pages .text-secondary {
+    @apply text-gray-500;
+}
+.account-pages .font-weight-bold {
+    @apply font-bold;
+}
+.account-pages .nav {
+    @apply flex;
+}
+.account-pages .nav-pills {
+    @apply gap-1;
+}
+.account-pages .nav-item {
+    @apply list-none;
+}
+.account-pages .nav-link {
+    @apply block rounded-md px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-100 hover:no-underline;
+}
+.account-pages .nav-link.active {
+    @apply bg-blue-600 text-white hover:bg-blue-600;
+}
+.account-pages .d-flex {
+    @apply flex;
+}
+.account-pages .flex-column {
+    @apply flex-col;
+}
+.account-pages .h-100 {
+    @apply h-full;
+}
+.account-pages .w-100 {
+    @apply w-full;
+}
+.account-pages .mb-3 {
+    @apply mb-4;
+}
+.account-pages .mt-2 {
+    margin-top: 0.5rem;
+}
+.account-pages .mx-auto {
+    margin-left: auto;
+    margin-right: auto;
+}
+.account-pages .list {
+    @apply list-decimal space-y-2 pl-6;
+}
+.account-pages .table {
+    @apply mb-4 w-full border-collapse text-left text-sm;
+}
+.account-pages .table th,
+.account-pages .table td {
+    @apply border-b border-gray-200 px-3 py-2;
+}
+.account-pages .recovery-code {
+    @apply font-mono text-base tracking-wide;
+}
+.account-pages .glyphicon {
+    @apply inline-block;
+}
+.account-pages .glyphicon-warning-sign::before {
+    content: "\26A0";
+}
+{{/if}}
+{{#if (eq AccountCssFlavor "Fluent")}}
+/* Plain CSS on the Fluent design tokens that Fluent UI Blazor defines, so light/dark and accent follow the theme. */
+.account-pages {
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 1.5rem 1rem;
+    color: var(--neutral-foreground-rest);
+    font-family: var(--body-font);
+}
+.account-pages h1 {
+    margin: 0 0 1rem;
+    font-size: 1.75rem;
+    font-weight: 600;
+}
+.account-pages h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.25rem;
+    font-weight: 600;
+}
+.account-pages h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+.account-pages hr {
+    margin: 1rem 0;
+    border: 0;
+    border-top: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-divider-rest, #d1d1d1);
+}
+.account-pages a {
+    color: var(--accent-foreground-rest);
+    text-decoration: none;
+}
+.account-pages a:hover {
+    color: var(--accent-foreground-hover);
+    text-decoration: underline;
+}
+.account-pages .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+.account-pages .col-lg-3,
+.account-pages .col-lg-4,
+.account-pages .col-lg-6,
+.account-pages .col-lg-9,
+.account-pages .col-md-4,
+.account-pages .col-md-6,
+.account-pages .col-md-12,
+.account-pages .col-xl-6 {
+    flex: 1 1 100%;
+    min-width: 0;
+}
+@media (min-width: 992px) {
+.account-pages .col-lg-3 { flex: 0 0 calc(25% - 1.125rem); }
+.account-pages .col-lg-4 { flex: 0 0 calc(33.333% - 1rem); }
+.account-pages .col-lg-6 { flex: 0 0 calc(50% - 0.75rem); }
+.account-pages .col-lg-9 { flex: 0 0 calc(75% - 0.375rem); }
+.account-pages .col-lg-offset-2 { margin-left: 8.333%; }
+}
+@media (min-width: 768px) {
+.account-pages .col-md-4 { flex: 0 0 calc(33.333% - 1rem); }
+.account-pages .col-md-6 { flex: 0 0 calc(50% - 0.75rem); }
+.account-pages .col-md-12 { flex: 0 0 100%; }
+}
+@media (min-width: 1200px) {
+.account-pages .col-xl-6 { flex: 0 0 calc(50% - 0.75rem); }
+}
+.account-pages .form-floating {
+    display: flex;
+    flex-direction: column;
+}
+.account-pages .form-floating > label {
+    order: -1;
+}
+.account-pages .form-control {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    color: var(--neutral-foreground-rest);
+    background: var(--neutral-fill-secondary-rest);
+    border: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-rest, #8a8a8a);
+    border-radius: calc(var(--control-corner-radius, 4) * 1px);
+    font: inherit;
+}
+.account-pages .form-control:hover {
+    border-color: var(--neutral-stroke-hover);
+}
+.account-pages .form-control:focus {
+    outline: none;
+    border-color: var(--accent-fill-rest);
+    box-shadow: 0 0 0 1px var(--accent-fill-rest);
+}
+.account-pages .form-label,
+.account-pages .control-label {
+    display: block;
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.account-pages .checkbox {
+    display: flex;
+    align-items: center;
+}
+.account-pages .form-check-input,
+.account-pages .darker-border-checkbox {
+    margin-right: 0.5rem;
+    accent-color: var(--accent-fill-rest);
+}
+.account-pages .form-horizontal {
+    margin-top: 0.5rem;
+}
+.account-pages .input-group {
+    position: relative;
+}
+.account-pages .input-group-append {
+    margin-top: 0.25rem;
+}
+.account-pages .input-group-text {
+    display: inline-flex;
+    align-items: center;
+    font-size: 0.875rem;
+}
+.account-pages .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 0.5rem 1rem;
+    color: var(--neutral-foreground-rest);
+    background: var(--neutral-fill-secondary-rest);
+    border: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-rest, #8a8a8a);
+    border-radius: calc(var(--control-corner-radius, 4) * 1px);
+    font: inherit;
+    cursor: pointer;
+}
+.account-pages .btn:hover {
+    background: var(--neutral-fill-stealth-hover);
+    text-decoration: none;
+}
+.account-pages .btn:focus-visible {
+    outline: calc(var(--focus-stroke-width, 2) * 1px) solid var(--neutral-stroke-focus);
+    outline-offset: 1px;
+}
+.account-pages .btn-lg {
+    padding: 0.7rem 1.25rem;
+    font-size: 1.05rem;
+}
+.account-pages .btn-primary {
+    color: var(--foreground-on-accent-rest, #fff);
+    background: var(--accent-fill-rest);
+    border-color: transparent;
+}
+.account-pages .btn-primary:hover {
+    color: var(--foreground-on-accent-rest, #fff);
+    background: var(--accent-fill-rest);
+    filter: brightness(0.92);
+}
+.account-pages .btn-danger {
+    color: #fff;
+    background: var(--error, #d13438);
+    border-color: transparent;
+}
+.account-pages .btn-danger:hover {
+    color: #fff;
+    background: var(--error, #d13438);
+    filter: brightness(0.92);
+}
+.account-pages .btn-link {
+    color: var(--accent-foreground-rest);
+    background: transparent;
+    border-color: transparent;
+}
+.account-pages .btn-link:hover {
+    color: var(--accent-foreground-hover);
+    background: transparent;
+    text-decoration: underline;
+}
+.account-pages .alert {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-rest, #8a8a8a);
+    border-left-width: 4px;
+    border-radius: calc(var(--control-corner-radius, 4) * 1px);
+    background: var(--neutral-layer-2);
+}
+.account-pages .alert-success {
+    border-left-color: #107c10;
+}
+.account-pages .alert-danger {
+    border-left-color: var(--error, #d13438);
+}
+.account-pages .alert-info {
+    border-left-color: var(--accent-fill-rest);
+}
+.account-pages .alert-warning {
+    border-left-color: var(--warning, #f7630c);
+}
+.account-pages .text-danger {
+    color: var(--error, #d13438);
+    font-size: 0.875rem;
+}
+.account-pages .text-success {
+    color: #107c10;
+}
+.account-pages .text-info {
+    color: var(--accent-foreground-rest);
+}
+.account-pages .text-secondary {
+    color: var(--neutral-foreground-hint);
+}
+.account-pages .font-weight-bold {
+    font-weight: 700;
+}
+.account-pages .nav {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.account-pages .nav-pills {
+    gap: 0.25rem;
+}
+.account-pages .nav-item {
+    list-style: none;
+}
+.account-pages .nav-link {
+    display: block;
+    padding: 0.5rem 0.75rem;
+    color: var(--neutral-foreground-rest);
+    border-radius: calc(var(--control-corner-radius, 4) * 1px);
+}
+.account-pages .nav-link:hover {
+    background: var(--neutral-fill-stealth-hover);
+    color: var(--neutral-foreground-rest);
+    text-decoration: none;
+}
+.account-pages .nav-link.active {
+    color: var(--foreground-on-accent-rest, #fff);
+    background: var(--accent-fill-rest);
+}
+.account-pages .d-flex {
+    display: flex;
+}
+.account-pages .flex-column {
+    flex-direction: column;
+}
+.account-pages .h-100 {
+    height: 100%;
+}
+.account-pages .w-100 {
+    width: 100%;
+}
+.account-pages .mb-3 {
+    margin-bottom: 1rem;
+}
+.account-pages .mt-2 {
+    margin-top: 0.5rem;
+}
+.account-pages .mx-auto {
+    margin-left: auto;
+    margin-right: auto;
+}
+.account-pages .list {
+    padding-left: 1.5rem;
+}
+.account-pages .list > li {
+    margin-bottom: 0.5rem;
+}
+.account-pages .table {
+    width: 100%;
+    margin-bottom: 1rem;
+    border-collapse: collapse;
+    text-align: left;
+}
+.account-pages .table th,
+.account-pages .table td {
+    padding: 0.5rem 0.75rem;
+    border-bottom: calc(var(--stroke-width, 1) * 1px) solid var(--neutral-stroke-divider-rest, #d1d1d1);
+}
+.account-pages .recovery-code {
+    font-family: ui-monospace, Consolas, monospace;
+    letter-spacing: 0.05em;
+}
+.account-pages .glyphicon {
+    display: inline-block;
+}
+.account-pages .glyphicon-warning-sign::before {
+    content: "\26A0";
+}
+{{/if}}
+{{#if (eq AccountCssFlavor "Neutral")}}
+/* Minimal neutral fallback (spacing, inputs, buttons) for UI frameworks without a dedicated block. */
+.account-pages {
+    max-width: 64rem;
+    margin: 0 auto;
+    padding: 1.5rem 1rem;
+}
+.account-pages h1 {
+    margin: 0 0 1rem;
+    font-size: 1.75rem;
+}
+.account-pages hr {
+    margin: 1rem 0;
+    border: 0;
+    border-top: 1px solid rgba(128, 128, 128, 0.35);
+}
+.account-pages .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+}
+.account-pages .col-lg-3,
+.account-pages .col-lg-4,
+.account-pages .col-lg-6,
+.account-pages .col-lg-9,
+.account-pages .col-md-4,
+.account-pages .col-md-6,
+.account-pages .col-md-12,
+.account-pages .col-xl-6 {
+    flex: 1 1 18rem;
+    min-width: 0;
+}
+.account-pages .form-floating {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 1rem;
+}
+.account-pages .form-floating > label {
+    order: -1;
+    margin-bottom: 0.25rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.account-pages .form-control {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid rgba(128, 128, 128, 0.6);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+.account-pages .form-control:focus {
+    outline: 2px solid rgba(25, 118, 210, 0.6);
+    outline-offset: 1px;
+}
+.account-pages .checkbox {
+    margin-bottom: 1rem;
+}
+.account-pages .btn {
+    display: inline-block;
+    padding: 0.5rem 1rem;
+    border: 1px solid rgba(128, 128, 128, 0.6);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    cursor: pointer;
+}
+.account-pages .btn-lg {
+    padding: 0.7rem 1.25rem;
+}
+.account-pages .btn-primary {
+    border-color: #1976d2;
+    background: #1976d2;
+    color: #fff;
+}
+.account-pages .btn-danger {
+    border-color: #d32f2f;
+    background: #d32f2f;
+    color: #fff;
+}
+.account-pages .btn-link {
+    border-color: transparent;
+    color: #1976d2;
+}
+.account-pages .alert {
+    margin-bottom: 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid rgba(128, 128, 128, 0.5);
+    border-radius: 4px;
+}
+.account-pages .alert-danger,
+.account-pages .text-danger {
+    color: #d32f2f;
+}
+.account-pages .alert-success,
+.account-pages .text-success {
+    color: #2e7d32;
+}
+.account-pages .nav {
+    display: flex;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.account-pages .flex-column {
+    flex-direction: column;
+}
+.account-pages .nav-link {
+    display: block;
+    padding: 0.5rem 0.75rem;
+}
+.account-pages .d-flex {
+    display: flex;
+}
+.account-pages .w-100 {
+    width: 100%;
+}
+.account-pages .mb-3 {
+    margin-bottom: 1rem;
+}
+.account-pages .mt-2 {
+    margin-top: 0.5rem;
+}
+.account-pages .mx-auto {
+    margin-left: auto;
+    margin-right: auto;
+}
+.account-pages .table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+{{/if}}

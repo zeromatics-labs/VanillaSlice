@@ -13,6 +13,21 @@ namespace ZKnow.VanillaStudio.Services
             _logger = logger;
         }
 
+        /// <summary>
+        /// Decides which template files belong in the generated project. The path is template-relative with
+        /// forward slashes, before placeholder substitution.
+        /// </summary>
+        public static Func<string, bool> IncludeFileFor(ProjectConfiguration config) => path =>
+        {
+            // The callback activity only exists to receive the social sign-in redirect.
+            if (path.EndsWith("WebAuthenticatorCallbackActivity.cs", StringComparison.OrdinalIgnoreCase))
+            {
+                return TemplateParameters.Shared(config)["IncludeExternalLogin"] is "True";
+            }
+
+            return true;
+        };
+
         public async Task<List<GeneratedFile>> GenerateHybridAppProjectAsync(ProjectConfiguration config)
         {
             try
@@ -32,10 +47,13 @@ namespace ZKnow.VanillaStudio.Services
                     ["UIFramework"] = config.UIFramework.ToString()
                 };
 
+                foreach (var kv in TemplateParameters.Shared(config)) parameters[kv.Key] = kv.Value;
+
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "HybridApp",
                     parameters,
-                    $"{config.ProjectName}.HybridApp");
+                    $"{config.ProjectName}.HybridApp",
+                    IncludeFileFor(config));
 
                 _logger.LogInformation("✅ Generated {FileCount} HybridApp files", generatedFiles.Count);
                 return generatedFiles;

@@ -1,8 +1,14 @@
+{{#if (eq IncludeAuthentication "True")}}
+using Microsoft.AspNetCore.Authorization;
+{{/if}}
 using Microsoft.AspNetCore.Mvc;
 using {{ProjectName}}.ServiceContracts.Features.Products;
 
 namespace {{ProjectName}}.Server.DataServices.Controllers.Products;
 
+{{#if (eq IncludeAuthentication "True")}}
+[Authorize]
+{{/if}}
 [ApiController, Route("api/[controller]")]
 public class ProductFormController : ControllerBase, IProductFormDataService
 {

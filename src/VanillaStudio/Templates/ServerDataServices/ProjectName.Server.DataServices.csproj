@@ -8,7 +8,13 @@
 	<ItemGroup>
 		<PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="{{AspNetCoreVersion}}" />
 	</ItemGroup>
- 
+{{#if (eq IncludeExternalLogin "True")}}
+  <!-- Identity/ExternalAccountLinker.cs uses UserManager and ExternalLoginInfo from the ASP.NET Core shared framework. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+{{/if}}
+
 
   <ItemGroup>
     <ProjectReference Include="..\..\{{ProjectName}}.Common\{{ProjectName}}.Server.Data\{{ProjectName}}.Server.Data.csproj" />

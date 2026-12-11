@@ -30,7 +30,7 @@ public sealed class IdentityClient
     // so the group prefix set in Task 5 has exactly one source of truth.
     private const string Base = HttpClientHelper.IdentityBasePath;
 
-    private const string OfflineError = "Could not reach the server. Check your connection and try again.";
+    internal const string OfflineError = "Could not reach the server. Check your connection and try again.";
 
     private readonly HttpClient _httpClient;
     private readonly TokenStorage _tokens;
@@ -68,6 +68,33 @@ public sealed class IdentityClient
             var payload = await response.Content.ReadFromJsonAsync<AccessTokenPayload>();
             if (payload is null)
                 return new IdentityResultDto(false, "Login succeeded but no tokens were returned.");
+
+            await _tokens.SaveAsync(payload.AccessToken, payload.RefreshToken, payload.ExpiresIn);
+            return new IdentityResultDto(true, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return new IdentityResultDto(false, OfflineError);
+        }
+    }
+
+    /// <summary>
+    /// Redeems the one-time code from the social sign-in callback (POST /identity/external/exchange)
+    /// for the standard Identity token response, and stores the tokens exactly as LoginAsync does.
+    /// Any server-side rejection is the same generic failure: the server deliberately does not say why.
+    /// </summary>
+    public async Task<IdentityResultDto> ExchangeExternalCodeAsync(string code, string codeVerifier)
+    {
+        try
+        {
+            var response = await _httpClient.PostAsJsonAsync(
+                $"{Base}/external/exchange", new { code, codeVerifier });
+            if (!response.IsSuccessStatusCode)
+                return new IdentityResultDto(false, ExternalLoginMessages.SignInFailed);
+
+            var payload = await response.Content.ReadFromJsonAsync<AccessTokenPayload>();
+            if (payload is null)
+                return new IdentityResultDto(false, ExternalLoginMessages.SignInFailed);
 
             await _tokens.SaveAsync(payload.AccessToken, payload.RefreshToken, payload.ExpiresIn);
             return new IdentityResultDto(true, null);

@@ -5,7 +5,7 @@ VanillaSlice is a .NET-first framework that blends Clean Architecture with Verti
 
 # VanillaStudio
 
-🚀 A comprehensive .NET project generator that creates enterprise-ready applications with multiple platform support, modern UI frameworks, and integrated services. Along with projects, a SliceFactory is generated as per selected options to generated feature slice everytime you need a new featrue. [Access online hosted version here](https://vanillaslice.dev/)
+🚀 A comprehensive .NET project generator that creates enterprise-ready applications with multiple platform support, modern UI frameworks, and integrated services. Along with projects, a SliceFactory is generated as per selected options to generated feature slice everytime you need a new featrue. [Access online hosted version here](https://vanillaslice.online/)
 
 # SliceFactory
 SliceFactory generates end-to-end feature slices—Listing and Form—each containing Razor/XAML UI, ViewModels, business models, a typed client service (via HttpClient), a server-side controller, and a server-side service with the actual business logic and queries. All code is plain C# and SOLID by default: the factory enforces structure through interfaces and generates safe, empty stubs so you focus on domain logic, not plumbing. Everything comes pre-wired (DI, routing, endpoints). Just add fields/properties to your models and UI, implement the query/commands, and your slice is ready.
@@ -52,28 +52,55 @@ SliceFactory generates end-to-end feature slices—Listing and Form—each conta
 | MAUI Native App | ✅ **Fully Implemented**  | Cross-platform mobile support |
 | **UI Frameworks** |
 | Bootstrap 5 | ✅ **Complete** | Default implementation |
-| Microsoft Fluent UI | ✅ **Complete**  | Blazor integration underway |
-| MudBlazor | 🔄 **In Progress** | Material Design components |
-| Radzen Components | 🔄 **In Progress** | Rich UI component library |
+| Microsoft Fluent UI | ✅ **Complete**  | Web project build-verified on Net10 and Net11; account pages styled (see "Verification status") |
+| MudBlazor | 🔄 **In Progress** | Generated web project does not currently build (known issue) |
+| Radzen Components | 🔄 **In Progress** | Generated web project does not currently build (known issue) |
 | Tailwind CSS | ✅ **Complete**  | Utility-first CSS integration |
 | **Services & Features** |
-| Authentication | ✅ **Complete** | ASP.NET Core Identity — register, confirm, sign in, refresh, sign out. Web build verified by automated smoke test (Bootstrap + Tailwind). MAUI Hybrid/Native implemented; device verification pending. |
+| Authentication | ✅ **Complete** | ASP.NET Core Identity — register, confirm, sign in, refresh, sign out. See "Verification status" below for exactly what is build-, runtime- and device-verified. |
 | Database Integration | ✅ **Complete** | EF Core with multiple providers |
 | Dialog Services | ✅ **Complete** | DialogService + DialogContainer generated in Framework project |
 | Notification Services | ✅ **Complete** | ToastService + ToastContainer generated in Framework project; ShowSuccess/ShowError/ShowWarning/ShowInfo API |
 | **Advanced Features** |
 | Two-Factor Authentication | ✅ **Complete** | Web only — TOTP with QR and recovery codes |
-| External Logins | 🔄 **In Progress** | Web scaffold present; provider credentials not yet wizard-configurable |
+| Social sign-in (Google, Microsoft, Apple) | ✅ **Implemented** | Optional wizard toggles; web and MAUI (Android build-verified, not device-verified; iOS and Mac Catalyst not built). On web, provider buttons appear only for providers whose keys are configured. On MAUI, buttons follow the wizard selection and show a not-configured message if the server lacks keys. Windows MAUI has no social sign-in. See "Verification status". |
 | Push Notifications | 📅 **TBD** | Mobile and web push support |
 | Offline Data Access | 📅 **TBD** | Local storage and sync |
 | Real-time Chat | 📅 **TBD** | SignalR chat implementation |
 | File Upload/Management | 📅 **TBD** | Blob storage integration |
 | Reporting Services | 📅 **TBD** | PDF and Excel generation |
 
+
+## Verification status
+
+Targets: .NET 10 (LTS, default) and .NET 11 (STS). .NET 9 is not supported.
+
+| Area | Build-verified | Runtime-verified | Device-verified |
+|------|----------------|------------------|-----------------|
+| Web + API, Bootstrap / Tailwind / Fluent UI (Net10, Net11) | Yes (automated tests) | Email/password flow: register, confirm, sign in, call protected endpoint, refresh, sign out. SQLite on Net10 and Net11; SQL Server (LocalDB, Net11) when the env var is set | n/a |
+| Aspire orchestration, the wizard default (AppHost + ServiceDefaults, Net10 and Net11) | Yes (`GeneratedProjectSmokeTests.Generated_project_with_aspire_builds`) | Not run (no test starts the AppHost) | n/a |
+| Auth-off generation | Yes (`GeneratedProjectSmokeTests.Generated_project_without_identity_builds`, Net11 x Bootstrap/Tailwind/Fluent UI) | Starts and serves: WebPortal /health and /, WebAPI /health (`RuntimeIdentityFlowTests.Auth_off_app_starts_and_serves_home`) | n/a |
+| Secure-by-default controllers (`[Authorize]`, per-slice `Public` option) | Yes | Yes (anonymous request gets 401) | n/a |
+| Social sign-in on web and mobile endpoints (Google, Microsoft, Apple) | Yes | Only with a fake external provider in tests (linking policy; mobile code + PKCE exchange; web sign-in, conflict, 2FA and remote-failure paths); not against the real providers | Not run (no credentials) |
+| MAUI Hybrid / Native social sign-in clients | Android and Windows targets on Net11 (Maui category) | Unit-level client tests only | Android not run (no emulator on the dev machine); iOS not run (no Mac) |
+| Account page styling (Bootstrap, Tailwind, Fluent UI) | Yes | Screenshots reviewed | n/a |
+
+Device-check details: `docs/superpowers/verification/2026-12-identity-a2-device-check.md`.
+
+### Known limitations and follow-ups
+- MudBlazor and Radzen generated web projects do not build (pre-existing). They are not covered by the build tests.
+- ServerOnly and StaticSSR render modes do not build (pre-existing).
+- Windows MAUI has no social sign-in (WebAuthenticator is unsupported for unpackaged apps); email/password works.
+- iOS and Mac Catalyst are not built or device-checked (no Mac).
+- Android: if the user backs out of the Custom Tab, MAUI's WebAuthenticator may leave the attempt pending until the next sign-in call.
+- The single-use mobile sign-in code store is per process; multi-instance deployments need a distributed cache with atomic get-and-delete (e.g. Redis GETDEL).
+- The Aspire AppHost (wizard default) is build-verified only, on Net10 and Net11 with Bootstrap and SQLite; no test starts it.
+- Not yet built: native Apple sheet, mobile 2FA, Windows social sign-in via loopback. The WebAPI template has no appsettings.json or UserSecretsId, so run `dotnet user-secrets init` before setting provider keys.
+
 ## Quick Start
 
 ### Prerequisites
-- .NET 9.0 SDK or .NET 10.0 SDK (select your target version in the wizard)
+- .NET 10 SDK or .NET 11 SDK (select your target version in the wizard; .NET 10 is the default)
 - Visual Studio 2022 (17.12+) or VS Code with C# Dev Kit
 - SQL Server (optional — SQLite available for development)
 

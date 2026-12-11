@@ -14,7 +14,7 @@
 - **No new NuGet packages, no new CSS/JS frameworks.** Reuse the Bootstrap 5 + bootstrap-icons already referenced in `App.razor`.
 - The landing page and all its components are **static SSR**: no `@rendermode`, no `@onclick`, no JS interop, no `OnInitializedAsync`/state. CTAs are plain `<a>` anchors.
 - Primary CTA target: **`/wizard`** (the existing wizard route — do not modify the wizard).
-- Canonical domain (verbatim in all SEO tags/sitemap): **`https://vanillaslice.dev`**
+- Canonical domain (verbatim in all SEO tags/sitemap): **`https://vanillaslice.online`**
 - GitHub repo URL (verbatim in all source links): **`https://github.com/zero-know/VanillaSlice`**
 - Visual direction: **Clean .NET-modern** — violet/purple palette (.NET brand purple `#512BD4`), crisp cards, generous spacing.
 - New components live under `src/VanillaStudio/Components/Pages/Landing/`.
@@ -236,7 +236,7 @@ Create `src/VanillaStudio/wwwroot/robots.txt`:
 User-agent: *
 Allow: /
 
-Sitemap: https://vanillaslice.dev/sitemap.xml
+Sitemap: https://vanillaslice.online/sitemap.xml
 ```
 
 - [ ] **Step 2: Create sitemap.xml**
@@ -247,12 +247,12 @@ Create `src/VanillaStudio/wwwroot/sitemap.xml`:
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://vanillaslice.dev/</loc>
+    <loc>https://vanillaslice.online/</loc>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://vanillaslice.dev/wizard</loc>
+    <loc>https://vanillaslice.online/wizard</loc>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
@@ -470,21 +470,21 @@ Replace the entire contents of `src/VanillaStudio/Components/Pages/Home.razor` w
     <meta name="keywords" content="vertical slice architecture, clean architecture, .NET templates, Blazor templates, MAUI templates, free code generator, SOLID, open source, C#, CRUD scaffolding" />
     <meta name="robots" content="index, follow" />
     <meta name="author" content="VanillaSlice" />
-    <link rel="canonical" href="https://vanillaslice.dev/" />
+    <link rel="canonical" href="https://vanillaslice.online/" />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="VanillaSlice" />
     <meta property="og:title" content="VanillaSlice — Free Vertical Slice & Clean Architecture Templates for .NET" />
     <meta property="og:description" content="A free, open-source code generator for .NET. Scaffold vertical-slice, clean-architecture features for Blazor Web and MAUI. Full source, MIT, no lock-in." />
-    <meta property="og:url" content="https://vanillaslice.dev/" />
-    <meta property="og:image" content="https://vanillaslice.dev/og-image.png" />
+    <meta property="og:url" content="https://vanillaslice.online/" />
+    <meta property="og:image" content="https://vanillaslice.online/og-image.png" />
 
     <!-- Twitter -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="VanillaSlice — Free Vertical Slice & Clean Architecture Templates for .NET" />
     <meta name="twitter:description" content="A free, open-source code generator for .NET. Scaffold vertical-slice, clean-architecture features for Blazor Web and MAUI. Full source, MIT, no lock-in." />
-    <meta name="twitter:image" content="https://vanillaslice.dev/og-image.png" />
+    <meta name="twitter:image" content="https://vanillaslice.online/og-image.png" />
 
     <script type="application/ld+json">@((MarkupString)SoftwareAppJsonLd)</script>
     <script type="application/ld+json">@((MarkupString)FaqJsonLd)</script>
@@ -671,7 +671,7 @@ Replace the entire contents of `src/VanillaStudio/Components/Pages/Home.razor` w
       "description": "A free, open-source code generator for .NET that scaffolds vertical-slice, clean-architecture features for Blazor Web and MAUI.",
       "applicationCategory": "DeveloperApplication",
       "operatingSystem": "Windows, macOS, Linux",
-      "url": "https://vanillaslice.dev/",
+      "url": "https://vanillaslice.online/",
       "license": "https://opensource.org/licenses/MIT",
       "sameAs": "https://github.com/zero-know/VanillaSlice",
       "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }

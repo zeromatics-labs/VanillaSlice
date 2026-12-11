@@ -33,9 +33,13 @@ public static class DotNetProcessRunner
         using var process = new Process { StartInfo = startInfo };
 
         process.Start();
-        var stdout = await process.StandardOutput.ReadToEndAsync();
-        var stderr = await process.StandardError.ReadToEndAsync();
+        // Drain both pipes at once: reading them one after the other deadlocks as soon as the child
+        // fills the other pipe's buffer (e.g. a long stack trace on stderr while stdout is awaited).
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
         await process.WaitForExitAsync();
+        var stdout = await stdoutTask;
+        var stderr = await stderrTask;
 
         return (process.ExitCode, stdout + Environment.NewLine + stderr);
     }

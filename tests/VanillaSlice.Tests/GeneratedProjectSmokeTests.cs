@@ -7,8 +7,8 @@ namespace VanillaSlice.Tests;
 /// Generates a real project and builds it. Guards the claim that the wizard's
 /// "Authentication ✅" actually produces a compiling, runnable application.
 ///
-/// SQLite and .NET 10 are deliberate: no external database server is required,
-/// and no .NET 9 runtime is assumed to be installed. RenderingMode.Auto is
+/// SQLite is deliberate: no external database server is required;
+/// the .NET 10 and 11 SDKs are both assumed installed. RenderingMode.Auto is
 /// deliberate too: it is the only mode that generates WebPortal.Client, which
 /// owns the Routes component App.razor renders.
 ///
@@ -27,9 +27,32 @@ namespace VanillaSlice.Tests;
 public class GeneratedProjectSmokeTests
 {
     [Theory]
+    [InlineData(DotNetVersion.Net10, UIFramework.Bootstrap)]
+    [InlineData(DotNetVersion.Net10, UIFramework.FluentUI)]
+    [InlineData(DotNetVersion.Net10, UIFramework.TailwindCSS)]
+    [InlineData(DotNetVersion.Net11, UIFramework.Bootstrap)]
+    [InlineData(DotNetVersion.Net11, UIFramework.FluentUI)]
+    [InlineData(DotNetVersion.Net11, UIFramework.TailwindCSS)]
+    public Task Generated_project_with_identity_builds(DotNetVersion dotNetVersion, UIFramework uiFramework) =>
+        AssertGeneratedProjectBuildsAsync(dotNetVersion, uiFramework, includeAuthentication: true);
+
+    [Theory]
     [InlineData(UIFramework.Bootstrap)]
+    [InlineData(UIFramework.FluentUI)]
     [InlineData(UIFramework.TailwindCSS)]
-    public async Task Generated_project_with_identity_builds(UIFramework uiFramework)
+    public Task Generated_project_without_identity_builds(UIFramework uiFramework) =>
+        AssertGeneratedProjectBuildsAsync(DotNetVersion.Net11, uiFramework, includeAuthentication: false);
+
+    // The wizard's default: Aspire orchestration on. Exercises each profile's Aspire SDK and hosting
+    // package pins and builds the AppHost along with everything it orchestrates.
+    [Theory]
+    [InlineData(DotNetVersion.Net10)]
+    [InlineData(DotNetVersion.Net11)]
+    public Task Generated_project_with_aspire_builds(DotNetVersion dotNetVersion) =>
+        AssertGeneratedProjectBuildsAsync(dotNetVersion, UIFramework.Bootstrap, includeAuthentication: true, useAspire: true);
+
+    private static async Task AssertGeneratedProjectBuildsAsync(DotNetVersion dotNetVersion, UIFramework uiFramework, bool includeAuthentication,
+        bool useAspire = false)
     {
         var outputDirectory = Path.Combine(Path.GetTempPath(), $"vs-smoke-{Guid.NewGuid():N}");
         Directory.CreateDirectory(outputDirectory);
@@ -42,18 +65,21 @@ public class GeneratedProjectSmokeTests
                 ProjectName = "SmokeTest",
                 RootNamespace = "SmokeTest",
                 OutputDirectory = outputDirectory,
-                DotNetVersion = DotNetVersion.Net10,
+                DotNetVersion = dotNetVersion,
                 DatabaseProvider = DatabaseProvider.SQLite,
                 UIFramework = uiFramework,
                 // Auto is the only mode that generates WebPortal.Client, which owns the
                 // Routes component App.razor renders. See the note in Task 13.
                 RenderingMode = RenderingMode.Auto,
-                IncludeAuthentication = true,
+                IncludeAuthentication = includeAuthentication,
+                // All providers, so every provider registration and the linker compile on each
+                // TFM; with auth off the selection must be ignored (no provider code generated).
+                ExternalProviders = ExternalProviders.Google | ExternalProviders.Microsoft | ExternalProviders.Apple,
                 EmailProvider = EmailProvider.Dev,
                 IncludeWebProject = true,
                 IncludeHybridMaui = false,   // requires the MAUI workload
                 IncludeMauiNative = false,   // requires the MAUI workload
-                UseAspireOrchestration = false,
+                UseAspireOrchestration = useAspire,
             };
 
             await GeneratedProjectHarness.GenerateToDiskAsync(config);
@@ -78,7 +104,29 @@ public class GeneratedProjectSmokeTests
             }
 
             Assert.True(exitCode == 0,
-                $"Generated project ({uiFramework}) failed to build. Output left at: {outputDirectory}{Environment.NewLine}{output}");
+                $"Generated project ({uiFramework}, auth={includeAuthentication}, aspire={useAspire}) failed to build on {dotNetVersion}. Output left at: {outputDirectory}{Environment.NewLine}{output}");
+
+            var appHosts = Directory.GetFiles(outputDirectory, "*.AppHost.csproj", SearchOption.AllDirectories);
+            if (!useAspire)
+            {
+                Assert.Empty(appHosts);
+                return;
+            }
+
+            // The AppHost must exist, be part of the solution (so the build above compiled it), and
+            // have produced its assembly.
+            var appHost = Assert.Single(appHosts);
+            var solutionText = await File.ReadAllTextAsync(solutionFile!);
+            if (!solutionText.Contains(Path.GetFileName(appHost), StringComparison.OrdinalIgnoreCase))
+            {
+                keepForInspection = true;
+                Assert.Fail($"{Path.GetFileName(appHost)} is not in {Path.GetFileName(solutionFile)}. Output left at: {outputDirectory}");
+            }
+
+            var appHostDll = Directory.GetFiles(Path.Combine(Path.GetDirectoryName(appHost)!, "bin"),
+                Path.GetFileNameWithoutExtension(appHost) + ".dll", SearchOption.AllDirectories);
+            if (appHostDll.Length == 0) keepForInspection = true;
+            Assert.True(appHostDll.Length > 0, $"The solution build produced no AppHost assembly. Output left at: {outputDirectory}");
         }
         finally
         {

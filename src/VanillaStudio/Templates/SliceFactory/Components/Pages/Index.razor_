@@ -97,6 +97,12 @@
                                 {
                                     <input class="form-control form-control-sm" placeholder='e.g. "Doctors"'
                                            value="@M.ListingName" @oninput="@(async e => { M.ListingName = e.Value?.ToString(); await TriggerDebouncedPreview(); })" />
+{{#if (eq IncludeAuthentication "True")}}
+                                    <div class="form-check mt-1">
+                                        <input class="form-check-input" type="checkbox" id="chkListingPublic" checked="@M.ListingPublic" @onchange="@(async e => { M.ListingPublic = (bool)(e.Value ?? false); await TriggerDebouncedPreview(); })" />
+                                        <label class="form-check-label small" for="chkListingPublic">Public (no sign-in required)</label>
+                                    </div>
+{{/if}}
                                 }
                             </div>
 
@@ -109,6 +115,12 @@
                                 {
                                     <input class="form-control form-control-sm" placeholder='e.g. "Doctor Profile"'
                                            value="@M.FormName" @oninput="@(async e => { M.FormName = e.Value?.ToString(); await TriggerDebouncedPreview(); })" />
+{{#if (eq IncludeAuthentication "True")}}
+                                    <div class="form-check mt-1">
+                                        <input class="form-check-input" type="checkbox" id="chkFormPublic" checked="@M.FormPublic" @onchange="@(async e => { M.FormPublic = (bool)(e.Value ?? false); await TriggerDebouncedPreview(); })" />
+                                        <label class="form-check-label small" for="chkFormPublic">Public (no sign-in required)</label>
+                                    </div>
+{{/if}}
                                 }
                             </div>
 
@@ -121,6 +133,12 @@
                                 {
                                     <input class="form-control form-control-sm" placeholder='e.g. "Disable Doctor"'
                                            value="@M.ActionName" @oninput="@(async e => { M.ActionName = e.Value?.ToString(); await TriggerDebouncedPreview(); })" />
+{{#if (eq IncludeAuthentication "True")}}
+                                    <div class="form-check mt-1">
+                                        <input class="form-check-input" type="checkbox" id="chkActionPublic" checked="@M.ActionPublic" @onchange="@(async e => { M.ActionPublic = (bool)(e.Value ?? false); await TriggerDebouncedPreview(); })" />
+                                        <label class="form-check-label small" for="chkActionPublic">Public (no sign-in required)</label>
+                                    </div>
+{{/if}}
                                 }
                             </div>
 
@@ -133,6 +151,12 @@
                                 {
                                     <input class="form-control form-control-sm" placeholder='e.g. "Doctor Types"'
                                            value="@M.SelectListName" @oninput="@(async e => { M.SelectListName = e.Value?.ToString(); await TriggerDebouncedPreview(); })" />
+{{#if (eq IncludeAuthentication "True")}}
+                                    <div class="form-check mt-1">
+                                        <input class="form-check-input" type="checkbox" id="chkSelectListPublic" checked="@M.SelectListPublic" @onchange="@(async e => { M.SelectListPublic = (bool)(e.Value ?? false); await TriggerDebouncedPreview(); })" />
+                                        <label class="form-check-label small" for="chkSelectListPublic">Public (no sign-in required)</label>
+                                    </div>
+{{/if}}
                                 }
                             </div>
                         </div>

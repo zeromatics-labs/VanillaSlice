@@ -57,6 +57,9 @@ public static class TemplateTestFixture
 /// <summary>Runs the full generation pipeline and writes the result to config.OutputDirectory.</summary>
 public static class GeneratedProjectHarness
 {
+    public static Task<ProjectGenerationResult> GenerateAsync(ProjectConfiguration config) =>
+        BuildGenerationService().GenerateProjectAsync(config);
+
     public static async Task GenerateToDiskAsync(ProjectConfiguration config)
     {
         var service = BuildGenerationService();

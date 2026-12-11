@@ -55,6 +55,14 @@ namespace ZKnow.VanillaStudio.Services
         {
             var result = new ProjectGenerationResult();
 
+            if (!DotNetVersionProfiles.TryGet(config.DotNetVersion, out _))
+            {
+                result.Success = false;
+                result.Message = DotNetVersionProfiles.UnsupportedVersionMessage;
+                result.Errors.Add(result.Message);
+                return result;
+            }
+
             try
             {
                 _logger.LogInformation("🚀 ENHANCED PROJECT GENERATION STARTED for {ProjectName}", config.ProjectName);
@@ -134,6 +142,12 @@ namespace ZKnow.VanillaStudio.Services
             _logger.LogInformation("📄 Generating solution file...");
             files.Add(GenerateSolutionFile(config));
             _logger.LogInformation("✅ Solution file generated: {Count} files", 1);
+
+            // Solution README: social sign-in setup for the MAUI apps (only when there is something to say)
+            if (GeneratedReadme.Build(config) is { } readme)
+            {
+                files.Add(new GeneratedFile { RelativePath = "README.md", Content = readme, Type = FileType.Other });
+            }
 
             // Generate Framework.Core project with ALL essential classes using templates
             _logger.LogInformation("🏗️ Generating Framework.Core project using templates...");

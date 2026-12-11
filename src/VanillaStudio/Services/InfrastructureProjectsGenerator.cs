@@ -43,6 +43,21 @@ namespace ZKnow.VanillaStudio.Services
             }
         }
 
+        /// <summary>
+        /// Decides which template files belong in the generated WebAPI project.
+        /// The path is template-relative with forward slashes, before placeholder substitution.
+        /// </summary>
+        public static Func<string, bool> WebApiIncludeFileFor(ProjectConfiguration config) => path =>
+        {
+            // The mobile social sign-in endpoints exist only when a social provider is generated.
+            if (path.StartsWith("Identity/", StringComparison.OrdinalIgnoreCase))
+            {
+                return TemplateParameters.Shared(config)["IncludeExternalLogin"] is "True";
+            }
+
+            return true;
+        };
+
         public async Task<List<GeneratedFile>> GenerateWebAPIProjectAsync(ProjectConfiguration config)
         {
             try
@@ -60,11 +75,13 @@ namespace ZKnow.VanillaStudio.Services
                     ["EmailProvider"] = config.EmailProvider.ToString(),
                     ["EmailFromAddress"] = config.EmailFromAddress
                 };
+                foreach (var kv in TemplateParameters.Shared(config)) parameters[kv.Key] = kv.Value;
 
                 var generatedFiles = await _templateEngine.GenerateFromTemplateAsync(
                     "WebAPI",
                     parameters,
-                    $"{config.ProjectName}.WebAPI");
+                    $"{config.ProjectName}.WebAPI",
+                    WebApiIncludeFileFor(config));
 
                 _logger.LogInformation("✅ Generated {FileCount} WebAPI files", generatedFiles.Count);
                 return generatedFiles;

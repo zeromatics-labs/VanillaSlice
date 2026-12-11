@@ -22,6 +22,10 @@ public record SliceDescriptor
     [JsonPropertyName("prefix")]
     public string Prefix { get; init; } = "";
 
+    /// <summary>Public slices emit [AllowAnonymous]; default is protected ([Authorize]).</summary>
+    [JsonPropertyName("public")]
+    public bool IsPublic { get; init; }
+
     public SliceDescriptor() { }
     public SliceDescriptor(string name, string prefix) { Name = name; Prefix = prefix; }
 }
